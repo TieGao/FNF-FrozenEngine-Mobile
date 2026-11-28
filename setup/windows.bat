@@ -40,34 +40,36 @@ REM 存在于本地 E 仓检出的未提交状态，CI 干净检出编译必炸�
 REM 11-22 / 11-28 实录）。
 REM 定位一律用 %~dp0（脚本自身目录）反推仓库根 —— 上面有 cd ..，相对路径（source\nmv、
 REM ..\..\..\setup\）挪一步就全失效；旧版还多一道 %HAXELIB_REPO% 门控，那个变量只有
-REM cache-build.yml 注入，nmv-everything-release.yml 没有 → 补丁从未打上过。
+REM cache-build.yml 注入。库路径也不能只看 %USERPROFILE%\haxelib：GitHub runner 的
+REM haxelib 装在 Haxe 工具链目录下（C:\hostedtoolcache\windows\haxe\<ver>\x64\lib），
+REM 唯一可靠来源是 `haxelib config`。
+REM 出错一律走顶层 exit /b 1（goto 跳出来），别在嵌套 ( ) 块里 exit —— 那里返回码会丢。
 set "FNF_SETUP_DIR=%~dp0"
-set "FNF_LIB="
-if defined HAXELIB_REPO set "FNF_LIB=%HAXELIB_REPO%"
-if not defined FNF_LIB if exist "%USERPROFILE%\haxelib\flxanimate\git" set "FNF_LIB=%USERPROFILE%\haxelib"
-if exist "%FNF_SETUP_DIR%..\source\nmv" (
-  if not defined FNF_LIB (
-    echo [ERROR] flxanimate nmv-blend patch: 找不到 haxelib 目录（HAXELIB_REPO 与 USERPROFILE\haxelib 都未命中）
-    exit /b 1
-  )
-  if not exist "%FNF_LIB%\flxanimate\git" (
-    echo [ERROR] flxanimate nmv-blend patch: %FNF_LIB%\flxanimate\git 不存在，flxanimate 必须是 haxelib git 安装
-    exit /b 1
-  )
-  pushd "%FNF_LIB%\flxanimate\git"
-  git apply --reverse --check "%FNF_SETUP_DIR%flxanimate-nmv-blend.patch" >nul 2>&1
-  if not errorlevel 1 (
-    echo flxanimate nmv-blend patch: already applied
-  ) else (
-    git apply --ignore-whitespace "%FNF_SETUP_DIR%flxanimate-nmv-blend.patch"
-    if errorlevel 1 (
-      echo [ERROR] flxanimate nmv-blend patch: 应用失败，多半是 flxanimate 版本漂移，需按新 commit 重做补丁
-      popd
-      exit /b 1
-    )
-    echo flxanimate nmv-blend patch: applied
-  )
-  popd
+if not exist "%FNF_SETUP_DIR%..\source\nmv" goto :fnf_nmv_patch_done
+set "FNF_LIB=%HAXELIB_REPO%"
+if defined FNF_LIB goto :fnf_nmv_patch_ready
+for /f "usebackq delims=" %%i in (`haxelib config 2^>nul`) do if not defined FNF_LIB set "FNF_LIB=%%i"
+if not defined FNF_LIB set "FNF_LIB=%USERPROFILE%\haxelib"
+:fnf_nmv_patch_ready
+if not exist "%FNF_LIB%\flxanimate\git" (
+  echo [ERROR] flxanimate nmv-blend patch: 在 %FNF_LIB% 下找不到 flxanimate 的 git 检出
+  exit /b 1
 )
+pushd "%FNF_LIB%\flxanimate\git"
+git apply --reverse --check "%FNF_SETUP_DIR%flxanimate-nmv-blend.patch" >nul 2>&1
+if not errorlevel 1 (
+  echo flxanimate nmv-blend patch: already applied
+  goto :fnf_nmv_patch_pop
+)
+git apply --ignore-whitespace "%FNF_SETUP_DIR%flxanimate-nmv-blend.patch"
+if errorlevel 1 (
+  echo [ERROR] flxanimate nmv-blend patch: 应用失败，多半是 flxanimate 版本漂移，需按新 commit 重做补丁
+  popd
+  exit /b 1
+)
+echo flxanimate nmv-blend patch: applied
+:fnf_nmv_patch_pop
+popd
+:fnf_nmv_patch_done
 echo Finished!
 pause
