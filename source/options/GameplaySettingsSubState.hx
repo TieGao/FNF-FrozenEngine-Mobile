@@ -154,6 +154,29 @@ class GameplaySettingsSubState extends BaseOptionsMenu
 		option.changeValue = 0.1;
 		addOption(option);
 
+		// Note sustains offset (来自 KEOptions)
+		var option:Option = new Option('Note Sustains Offset',
+			'How much of the sustain trail is swallowed when hit; higher = caught earlier, more length eaten',
+			'noteSustainsOffset',
+			FLOAT);
+		option.scrollSpeed = 1.0;
+		option.minValue = -1.0;
+		option.maxValue = 1.0;
+		option.changeValue = 0.05;
+		option.decimals = 2;
+		addOption(option);
+
+		// 简易 Note Offset 暴露（原有 NoteOffsetState 提供更完整界面）
+		var option:Option = new Option('Global Note Offset',
+			'Adjust global note timing offset in ms.',
+			'noteOffset',
+			INT);
+		option.scrollSpeed = 20;
+		option.minValue = -500;
+		option.maxValue = 500;
+		option.changeValue = 1;
+		addOption(option);
+
 		super();
 	}
 
