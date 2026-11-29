@@ -65,7 +65,11 @@ class MobileOptionsSubState extends BaseOptionsMenu
 		option = new Option('Wide Screen Mode',
 			'If checked, The game will stetch to fill your whole screen. (WARNING: Can result in bad visuals & break some mods that resizes the game/cameras)',
 			'wideScreen', BOOL);
-		option.onChange = () -> Main.refreshMobileCanvas();
+		option.onChange = () -> {
+			// 画布/scaleMode/相机视口一起重算；真正变了的话 Main 会在下一帧重建设置界面
+			// （子状态跟着父菜单一起重建，避免留在按旧画布排版的页面上）
+			Main.refreshMobileCanvas();
+		};
 		addOption(option);
 		#end
 

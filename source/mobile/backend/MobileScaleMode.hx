@@ -32,9 +32,46 @@ class MobileScaleMode extends BaseScaleMode
 {
 	public static var allowWideScreen(default, set):Bool = true;
 
+	/** 显式画布尺寸（0 = 用 FlxG.initialWidth/Height）。宽屏实时切换时由 Main 传进来。 */
+	public var canvasWidth(default, null):Int = 0;
+	public var canvasHeight(default, null):Int = 0;
+	/** 显式宽屏标记（null = 每帧读 ClientPrefs）。跟着 canvasWidth/Height 一起传，避免画布与开关状态不同源。 */
+	public var forcedWide(default, null):Null<Bool> = null;
+
+	public function new(?canvasWidth:Int = 0, ?canvasHeight:Int = 0, ?forcedWide:Null<Bool> = null)
+	{
+		super();
+		this.canvasWidth = canvasWidth;
+		this.canvasHeight = canvasHeight;
+		this.forcedWide = forcedWide;
+	}
+
+	inline function wideMode():Bool
+	{
+		return forcedWide != null ? forcedWide : (ClientPrefs.data != null && ClientPrefs.data.wideScreen);
+	}
+
+	/**
+	 * BaseScaleMode 只认 FlxG.initialWidth/Height（那是 FlxGame 启动时按构造参数写死的）。
+	 * 运行中切宽屏要换画布，除了改 initialWidth/Height，这里再按显式尺寸铺一遍做双保险。
+	 */
+	override public function onMeasure(Width:Int, Height:Int):Void
+	{
+		super.onMeasure(Width, Height);
+
+		if (canvasWidth <= 0 || canvasHeight <= 0) return;
+		if (FlxG.width == canvasWidth && FlxG.height == canvasHeight) return;
+
+		@:privateAccess setGlobalSize(canvasWidth, canvasHeight);
+		updateGameSize(Width, Height);
+		@:privateAccess updateDeviceSize(Width, Height);
+		@:privateAccess updateScaleOffset();
+		updateGamePosition();
+	}
+
 	override function updateGameSize(Width:Int, Height:Int):Void
 	{
-		if (ClientPrefs.data.wideScreen && allowWideScreen)
+		if (wideMode() && allowWideScreen)
 		{
 			super.updateGameSize(Width, Height);
 		}
@@ -60,7 +97,7 @@ class MobileScaleMode extends BaseScaleMode
 
 	override function updateGamePosition():Void
 	{
-		if (ClientPrefs.data.wideScreen && allowWideScreen)
+		if (wideMode() && allowWideScreen)
 			FlxG.game.x = FlxG.game.y = 0;
 		else
 			super.updateGamePosition();

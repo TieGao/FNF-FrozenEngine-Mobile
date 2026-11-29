@@ -139,14 +139,13 @@ class Main extends Sprite
 			game.zoom = Math.min(ratioX, ratioY);
 
 			#if mobile
-			// 移动端没有物理窗口可 resize（applyRenderResolution 在 mobile 下直接 return），
-			// 只能让画布比例跟着屏幕走：宽屏开 → 画布 = 屏幕比例，MobileScaleMode 等比铺满；
+			// 移动端没有物理窗口可 resize，只能让画布比例跟着屏幕走：
+			// 宽屏开 → 画布 = 屏幕比例，MobileScaleMode 等比铺满；
 			// 宽屏关 → 保持 1280x720，交给 MobileScaleMode 居中留 16:9 黑边。
-			if (wideScreen)
-			{
-				game.width = Math.ceil(stageWidth / game.zoom);
-				game.height = Math.ceil(stageHeight / game.zoom);
-			}
+			// 尺寸算法必须和运行中切换共用 mobileCanvasSize()，否则开关前后画布不是同一套。
+			var canvas = mobileCanvasSize(stageWidth, stageHeight, wideScreen);
+			game.width = canvas.w;
+			game.height = canvas.h;
 			#end
 			// 桌面端不要反推画布（此前 #else 分支就是这么写的）：FlxG.initialWidth/Height 会被改成
 			// 屏幕比例（1280x720 窗口 → 1680x945，16:9），而 applyRenderResolution 又把窗口拉成
@@ -236,8 +235,12 @@ class Main extends Sprite
 		#if ACHIEVEMENTS_ALLOWED Achievements.load(); #end
 		
 		#if mobile
+		_canvasStageW = stageWidth;
+		_canvasStageH = stageHeight;
+
 		FlxG.signals.postGameStart.addOnce(() -> {
 			FlxG.scaleMode = new MobileScaleMode();
+			installMobileCanvasGuard();
 		});
 		#end
 		
@@ -437,36 +440,222 @@ class Main extends Sprite
 
 	#if mobile
 	/**
-	 * 移动端宽屏开关的「实时落地」：按当前屏幕比例重新推导逻辑画布，再重建 scaleMode。
-	 *
-	 * 必须和 setupGame 里 `#if mobile` 那段同源。MobileScaleMode 只负责把 gameSize 铺满屏幕，
-	 * 画布（FlxG.initialWidth/Height）是 FlxGame 构造时定死的 —— 只换 scaleMode 而画布不动，
-	 * 就是拿开机那套比例去拉伸（16:9 画布铺到 20:9 屏幕上 → 非等比变形）。
+	 * 移动端逻辑画布尺寸（启动与运行中切换的唯一实现）。
+	 * 宽屏开 → 画布 = 屏幕比例（等比铺满、不变形）；宽屏关 → 1280x720（16:9，两侧留黑边）。
 	 */
-	public static function refreshMobileCanvas():Void
+	public static function mobileCanvasSize(stageW:Int, stageH:Int, wide:Bool):{w:Int, h:Int}
 	{
-		if (FlxG.game == null) return;
-
-		var sw:Int = Lib.current.stage.stageWidth;
-		var sh:Int = Lib.current.stage.stageHeight;
-
-		var wide:Bool = ClientPrefs.data != null
-			&& Reflect.hasField(ClientPrefs.data, 'wideScreen')
-			&& cast Reflect.field(ClientPrefs.data, 'wideScreen');
-
 		var w:Int = wide ? Math.round(720 * 21.0 / 9.0) : 1280;
 		var h:Int = 720;
 
-		if (wide)
+		if (wide && stageW > 0 && stageH > 0)
 		{
-			var zoom:Float = Math.min(sw / w, sh / h);
-			w = Math.ceil(sw / zoom);
-			h = Math.ceil(sh / zoom);
+			var zoom:Float = Math.min(stageW / w, stageH / h);
+			if (zoom > 0)
+			{
+				w = Math.ceil(stageW / zoom);
+				h = Math.ceil(stageH / zoom);
+			}
 		}
 
-		@:privateAccess FlxG.initialWidth = w;
-		@:privateAccess FlxG.initialHeight = h;
-		FlxG.scaleMode = new MobileScaleMode(); // 赋值即 game.onResize(null)，立刻按新画布测量
+		return {w: w, h: h};
+	}
+
+	// ---- 实时画布状态 ----
+	static var _canvasApplyLock:Bool = false; // 防重入（scaleMode 赋值会同步触发 onMeasure）
+	static var _canvasStageW:Int = 0;
+	static var _canvasStageH:Int = 0;
+	static var _guardLastWide:Bool = false;   // 帧守卫上一帧看到的 ClientPrefs 值
+	static var _guardReady:Bool = false;
+	static var _screenRebuildPending:Bool = false;
+
+	/**
+	 * 移动端宽屏开关的「实时落地」：按当前屏幕比例重算逻辑画布 → 重建 scaleMode → 搬相机视口。
+	 *
+	 * 三步缺一不可（此前只做前两步，真机表现就是「画面被直接拉伸」）：
+	 * 1. FlxG.initialWidth/Height —— BaseScaleMode.onMeasure 每次都拿它复位 FlxG.width/height；
+	 *    不改它，scaleMode 就是拿开机那套 16:9 画布去铺满 20:9 屏幕 = 非等比拉伸。
+	 * 2. 重建 MobileScaleMode —— 赋值即 game.onResize(null)，重算 gameSize / scale / offset。
+	 * 3. 相机视口 —— flixel 只在 FlxCamera 构造时读一次 FlxG.width/height，
+	 *    FlxG.cameras.resize() 里的 onResize() 只改 scrollRect/scale，**不动 width/height**。
+	 *    画布变大而相机还是旧视口 → 画面被放大却铺不满、UI 越界，看起来同样是"拉伸"。
+	 *
+	 * @return 画布是否真的变了（调用方/守卫据此决定要不要重建当前界面）
+	 */
+	public static function refreshMobileCanvas(?wide:Bool = null):Bool
+	{
+		return applyMobileCanvas(wide, true);
+	}
+
+	static function applyMobileCanvas(?wide:Bool, rebuildScreen:Bool):Bool
+	{
+		if (FlxG.game == null || _canvasApplyLock) return false;
+
+		var sw:Int = Lib.current.stage.stageWidth;
+		var sh:Int = Lib.current.stage.stageHeight;
+		if (sw <= 0 || sh <= 0) return false;
+
+		if (wide == null)
+			wide = ClientPrefs.data != null
+				&& Reflect.hasField(ClientPrefs.data, 'wideScreen')
+				&& cast Reflect.field(ClientPrefs.data, 'wideScreen');
+
+		_canvasStageW = sw;
+		_canvasStageH = sh;
+
+		var size = mobileCanvasSize(sw, sh, wide);
+		var oldW:Int = FlxG.width;
+		var oldH:Int = FlxG.height;
+
+		if (oldW == size.w && oldH == size.h
+			&& FlxG.initialWidth == size.w && FlxG.initialHeight == size.h
+			&& Std.isOfType(FlxG.scaleMode, MobileScaleMode))
+			return false;
+
+		_canvasApplyLock = true;
+		try
+		{
+			@:privateAccess FlxG.initialWidth = size.w;
+			@:privateAccess FlxG.initialHeight = size.h;
+
+			// 赋值即 onMeasure：FlxG.width/height + gameSize/scale/offset 全部按新画布重算。
+			// 画布尺寸显式传给 scaleMode，不依赖 initialWidth 那条私有通路是否生效。
+			FlxG.scaleMode = new MobileScaleMode(size.w, size.h, wide);
+
+			if (oldW > 0 && oldH > 0 && (oldW != FlxG.width || oldH != FlxG.height))
+				resizeCamerasForCanvas(oldW, oldH, FlxG.width, FlxG.height);
+		}
+		catch (e:Dynamic)
+		{
+			trace('[Main] refreshMobileCanvas failed: $e');
+		}
+		_canvasApplyLock = false;
+
+		if (rebuildScreen) requestScreenRebuild();
+		return true;
+	}
+
+	/**
+	 * 画布变了，相机的 width/height（游戏像素视口）也得跟着搬。
+	 * 按轴缩放而不是一律写成画布尺寸，保留 HUD/编辑器相机被显式指定过的小视口比例。
+	 */
+	static function resizeCamerasForCanvas(oldW:Int, oldH:Int, newW:Int, newH:Int):Void
+	{
+		if (FlxG.cameras == null || oldW <= 0 || oldH <= 0) return;
+
+		var sx:Float = newW / oldW;
+		var sy:Float = newH / oldH;
+
+		for (cam in FlxG.cameras.list)
+		{
+			if (cam == null) continue;
+			try
+			{
+				cam.x = Math.round(cam.x * sx);
+				cam.y = Math.round(cam.y * sy);
+				cam.width = Std.int(Math.max(1, cam.width * sx));
+				cam.height = Std.int(Math.max(1, cam.height * sy));
+			}
+			catch (e:Dynamic) {}
+		}
+
+		@:privateAccess FlxG.cameras.resize();
+	}
+
+	/**
+	 * 画布变了以后，当前这一屏的布局还是按旧画布算的（设置菜单尤其明显：整片挤在左上角）。
+	 * 只重建设置界面（无参构造、不碰歌曲流程）；其它状态一律不动 —— 重建 PlayState 会重开歌曲。
+	 * 延时到下一个 preUpdate：FlxG.switchState 只是排队，不会在选项回调里当场销毁正在 update 的控件。
+	 */
+	static function requestScreenRebuild():Void
+	{
+		if (_screenRebuildPending || FlxG.game == null) return;
+
+		var st = @:privateAccess FlxG.game._state;
+		if (st == null) return;
+		if (!Std.isOfType(st, options.keoptions.KEOptionsMenu)
+			&& !Std.isOfType(st, options.OptionsState)
+			&& !Std.isOfType(st, options.OptionsPageState)) return;
+
+		_screenRebuildPending = true;
+		FlxG.signals.preUpdate.addOnce(function()
+		{
+			_screenRebuildPending = false;
+			if (FlxG.game == null) return;
+
+			var cur = @:privateAccess FlxG.game._state;
+			try
+			{
+				ClientPrefs.saveSettings(); // 重建会跳过一次"返回时保存"，这里先落盘
+
+				if (Std.isOfType(cur, options.keoptions.KEOptionsMenu))
+				{
+					var menu:options.keoptions.KEOptionsMenu = cast cur;
+					options.keoptions.KEOptionsMenu.pendingCatIndex = menu.selectedCatIndex;
+					// 停在 Mobile Options 子页的话，重建后原样打开（新画布，排版才对）
+					if (menu.subState != null && Std.isOfType(menu.subState, mobile.options.MobileOptionsSubState))
+						options.keoptions.KEOptionsMenu.pendingSubStateClass = mobile.options.MobileOptionsSubState;
+					FlxG.switchState(new options.keoptions.KEOptionsMenu(options.keoptions.KEOptionsMenu.isInPause));
+				}
+				else if (Std.isOfType(cur, options.OptionsPageState))
+				{
+					// 分页要一堆构造参数（分类表 / 回调闭包），重建容易踩到旧 state 的引用；
+					// 直接退回大类页 —— 和它自己按返回钮的落点一致。
+					FlxG.switchState(new options.OptionsState());
+				}
+				else if (Std.isOfType(cur, options.OptionsState))
+				{
+					FlxG.switchState(new options.OptionsState());
+				}
+			}
+			catch (e:Dynamic)
+			{
+				trace('[Main] screen rebuild failed: $e');
+			}
+		});
+	}
+
+	/**
+	 * 帧守卫：任何入口（旧设置页 / 脚本 / 异常路径）改了 wideScreen，或屏幕尺寸本身变了，
+	 * 下一帧把画布同步过去 —— 不再依赖每个选项都记得调 refreshMobileCanvas。
+	 */
+	static function installMobileCanvasGuard():Void
+	{
+		_guardReady = false;
+		FlxG.signals.preUpdate.add(function()
+		{
+			if (FlxG.game == null || ClientPrefs.data == null) return;
+
+			var wide:Bool = Reflect.hasField(ClientPrefs.data, 'wideScreen')
+				&& cast Reflect.field(ClientPrefs.data, 'wideScreen');
+
+			if (!_guardReady)
+			{
+				// 首帧只记录：此时 ClientPrefs 刚 load 完，画布是启动时按存档算好的，
+				// 这里绝不能"看画布和开关不一致就改" —— 会把开机画布又刷一遍。
+				_guardReady = true;
+				_guardLastWide = wide;
+				return;
+			}
+
+			var sw:Int = Lib.current.stage.stageWidth;
+			var sh:Int = Lib.current.stage.stageHeight;
+
+			var wideChanged:Bool = wide != _guardLastWide;
+			var sizeChanged:Bool = sw != _canvasStageW || sh != _canvasStageH;
+
+			// 软键盘（PsychUIInputText 打开 textInputEnabled）会把窗口临时压扁：不能当成屏幕尺寸变化，
+			// 否则打字时会一路"改画布 → 重建界面 → 失焦 → 键盘收起"来回抖。
+			if (!wideChanged && sizeChanged && FlxG.stage != null && FlxG.stage.window != null
+				&& FlxG.stage.window.textInputEnabled)
+				return;
+
+			if (wideChanged || sizeChanged)
+			{
+				_guardLastWide = wide;
+				applyMobileCanvas(wide, true);
+			}
+		});
 	}
 	#end
 
@@ -478,12 +667,14 @@ class Main extends Sprite
 	 * @param resizeWindow 是否调整物理窗口大小（DPI 模式下应当为 false）
 	 *
 	 * 关键修复：不再内部重复判断 useDpiSettings，完全由调用方通过 resizeWindow 决定。
-	 * mobile 编译目标下整个函数直接 return，不做任何 resize。
+	 * mobile 编译目标下不碰物理窗口，改为把宽屏/画布变更转给 refreshMobileCanvas()。
 	 */
 	public static function applyRenderResolution(?resIdx:Dynamic = -1, ?wideScreen:Bool = null, ?resizeWindow:Bool = true):Void
 	{
 		#if mobile
-		// 移动端编译目标：完全不执行 resize（窗口尺寸 / 逻辑尺寸 / 缩放模式 / 缓存重建）
+		// 移动端没有物理窗口可 resize：宽屏/分辨率全部落到「重算逻辑画布」这一条路上，
+		// 否则这里的 return 会让 KE / Win10 设置页的宽屏开关变成纯存档改动（要重启才生效）。
+		refreshMobileCanvas(wideScreen);
 		return;
 		#else
 		if (ClientPrefs.data == null) return;

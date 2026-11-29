@@ -33,6 +33,10 @@ class KEOptionsMenu extends MusicBeatState
 	public static var onPlayState:Bool = false;
 	public static var onMainMenuState:Bool = false;
 	public static var isFreeplay:Bool = false;
+	/** 画布变更后重建本界面时用来还原当前分类（-1 = 用默认第一页） */
+	public static var pendingCatIndex:Int = -1;
+	/** 画布变更前若停在某个子页面（Mobile Options），重建后自动重新打开 */
+	public static var pendingSubStateClass:Class<Dynamic> = null;
 
 	/** 行高：行 y 网格与滚动/裁剪都基于它 */
 	public static inline var ROW_H:Float = 46;
@@ -302,7 +306,12 @@ class KEOptionsMenu extends MusicBeatState
 		backOption.name = "Back";
 		backOption.type = "back";
 
-		selectedCat = options[0];
+		// 画布变更（宽屏实时切换）后重建：还原重建前停留的分类页
+		if (pendingCatIndex >= 0 && pendingCatIndex < options.length)
+			selectedCatIndex = pendingCatIndex;
+		pendingCatIndex = -1;
+
+		selectedCat = options[Std.int(FlxMath.bound(selectedCatIndex, 0, options.length - 1))];
 		doSwitchToCat(selectedCat, false);
 
 		var colorArray:Array<FlxColor> = [
@@ -389,6 +398,19 @@ class KEOptionsMenu extends MusicBeatState
 		optionScroller.enableMouseWheel = true;
 		optionScroller.mouseWheelSensitivity = -200.0;
 		add(optionScroller);
+
+		// 画布变更重建：原来是 Mobile Options 子页的话，按新画布重新打开，别把用户甩回分类页
+		if (pendingSubStateClass != null)
+		{
+			var cls = pendingSubStateClass;
+			pendingSubStateClass = null;
+			try
+			{
+				removeTouchPad(); // 与正常打开子页的流程保持一致（避免两层方向键叠在一起）
+				openSubState(Type.createInstance(cls, []));
+			}
+			catch (e:Dynamic) {}
+		}
 	}
 
 	function onLanguageReload():Void
