@@ -208,6 +208,18 @@ jobs:
                 broken="$broken $lib"
                 echo "[sentinel] $lib 判残缺 —— haxelib path 输出前3行: $(printf '%s\n' "$raw" | head -3 | tr '\n' '|')"
               fi
+              # lime 在 setup 里钉了具体 self-built 提交（见 setup/unix.sh 的说明）。
+              # 缓存里是别的 revision —— 尤其 11-29 那个在 PNG.cpp 里加了
+              # System::GCEnterBlocking/GCExitBlocking 的坏 self-built —— 时必须判残缺，
+              # 否则 mode=cached 直接跳过安装，钉版本根本不生效，出出来的包照样首启闪退。
+              if [ "$lib" = "lime" ] && [ -n "$p" ] && [ -d "$p/.git" ]; then
+                lime_pin='1d3f8f944312635e343ebd428866a9ec36d567f9'
+                lime_head=$(git -C "$p" rev-parse HEAD 2>/dev/null || true)
+                if [ "$lime_head" != "$lime_pin" ]; then
+                  broken="$broken lime@$(printf '%.9s' "$lime_head")"
+                  echo "[sentinel] lime HEAD=$(printf '%.9s' "$lime_head") ≠ 钉住的 $(printf '%.9s' "$lime_pin") → 判残缺"
+                fi
+              fi
             done
           fi
 

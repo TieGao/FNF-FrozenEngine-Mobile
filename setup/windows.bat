@@ -19,7 +19,12 @@ haxelib install hxdiscord_rpc 1.2.4 --skip-dependencies || exit /b 1
 haxelib git hxvlc https://github.com/IceTheAxe/hxvlc --skip-dependencies --always || exit /b 1
 haxelib install extension-androidtools 2.2.2 --skip-dependencies || exit /b 1
 haxelib git extension-document-picker https://github.com/TieGao/extension-document-picker fe-patches --skip-dependencies || exit /b 1
-haxelib git lime https://github.com/IceTheAxe/lime haxelib --always || exit /b 1
+rem lime 钉到 self-built 提交，别改回浮动分支：11-29 的 self-built 在 PNG.cpp 加了
+rem System::GCEnterBlocking/GCExitBlocking（内部走 hx::EnterGCFreeZone，不进检查），
+rem 外层 AutoGCFreeZone 已占着时会把它关掉 → ExitGCFreeZone 命中
+rem CriticalGCError("GCFree Zone mismatch") → SIGTRAP，iOS 首启加载内嵌 PNG 直接闪退。
+rem 详见 setup/unix.sh 里同一行的注释。
+haxelib git lime https://github.com/IceTheAxe/lime 1d3f8f944312635e343ebd428866a9ec36d567f9 --always || exit /b 1
 haxelib git openfl https://github.com/TieGao/openfl --skip-dependencies --always || exit /b 1
 haxelib git moonchart https://github.com/MaybeMaru/moonchart.git --skip-dependencies || exit /b 1
 haxelib install format --skip-dependencies || exit /b 1
