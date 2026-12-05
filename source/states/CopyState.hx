@@ -84,27 +84,23 @@ class CopyState extends MusicBeatState
 		shouldCopy = true;
 		#end
 
-		// 加载背景只要城市图，不再叠 funkay；缺图退回原来的纯色底
-		if (Paths.fileExists('images/loading_screen/city.png', AssetType.IMAGE))
-		{
-			var city:FlxSprite = new FlxSprite().loadGraphic(Paths.image('loading_screen/city'));
-			var fit:Float = Math.max(FlxG.width / city.width, FlxG.height / city.height) * 1.01;
-			city.setGraphicSize(Std.int(city.width * fit), Std.int(city.height * fit));
-			city.updateHitbox();
-			city.screenCenter();
-			add(city);
-			loadingImage = city;
-		}
-		else
-		{
-			add(new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xffcaff4d));
-
-			loadingImage = new FlxSprite(0, 0, Paths.image('funkay'));
-			loadingImage.setGraphicSize(0, FlxG.height);
-			loadingImage.updateHitbox();
-			loadingImage.screenCenter();
-			add(loadingImage);
-		}
+		// 背景：**绝对不要在这里解码任何图片**（尤其不要 Paths.image）。
+		//
+		// 崩溃实测（iOS 26.7.3 / iPhone，FrozenEngine-2026-12-05-214035.ips）：
+		//   CopyState.create → Paths.image('loading_screen/city')
+		//   → openfl Assets.getBitmapData → lime AssetLibrary.getImage → Image.fromFile
+		//   → lime::PNG::Decode → LocalAllocator::ExitGCFreeZone → CriticalGCError
+		//   → EXC_BREAKPOINT / SIGTRAP（黑屏一瞬退回桌面，Haxe 的 try/catch 接不住）
+		//
+		// hxcpp 4.3.184 的 AutoGCFreeZone 只有 `bool locked`，不是计数器：
+		// ExitGCFreeZone() 见 !mGCFreeZone 就直接 CriticalGCError("GCFree Zone mismatch")。
+		// 内嵌资产这条链（AssetLibrary.getAsset 外层 + PNG::Decode 内层）一旦形成嵌套，
+		// 第二次 Exit 必然命中断言。复制完成前数据根是空的，Paths.image 只会走内嵌这条路，
+		// 所以首启必崩 —— 与「包里有没有这张图」无关。
+		//
+		// 这里改用纯色底（makeGraphic 是纯内存绘制，不解码任何 PNG），
+		// 把首启界面做成零外部资源依赖。以后也别往这个界面加图。
+		add(new FlxSprite(0, 0).makeGraphic(FlxG.width, FlxG.height, 0xff1b1b1b));
 
 		loadingBar = new FlxBar(0, FlxG.height - 26, FlxBarFillDirection.LEFT_TO_RIGHT, FlxG.width, 26);
 		loadingBar.setRange(0, maxLoopTimes);
