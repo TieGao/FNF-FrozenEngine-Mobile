@@ -22,7 +22,7 @@
 - 修复游戏内字体不跟随语言时，左下角歌曲信息的难度名显示成方块的问题（回退英文难度名）。
 - 修复 KE 风格长条：裁剪条件收紧到该段被实际判定命中后才触发，消除长条在被判定前就整段消失、视觉与判定不符的问题。
 - 修复制谱器按 F12 试玩后回到编辑器只剩伴奏、人声不响的问题：预览不再把人声音量压到 0，退出时也会把预览期间被标死的人声重新接回来。
-- 修复 iOS 全新安装后点开图标瞬间闪退：首启进入资源拷贝界面时加载背景图，`Paths.image` 会退回内嵌资产，走 `Assets.getBitmapData → AssetLibrary.getImage → PNG::Decode`，在 hxcpp 上触发 `GCFree Zone mismatch` 断言（C++ 层 SIGTRAP，Haxe 的 try/catch 接不住，所以既没蓝屏也没日志）。拷贝界面改成纯色底，首启不再解码任何外部图片。
+- 修复 iOS 全新安装后点开图标瞬间闪退：11-29 的 lime 构建在 PNG 解码期间无条件进出 GC free zone，与外层嵌套后触发 hxcpp 断言（C++ 层 SIGTRAP，既没蓝屏也没日志）；构建改为固定到该改动之前的 lime 版本。
 
 ### English
 
@@ -41,7 +41,7 @@
 - Fixed the difficulty name in the bottom-left song info rendering as tofu when the in-game font does not follow the language; it now falls back to the English name.
 - Fixed KE-style sustains: clipping now only fires once a hold segment is actually registered as hit, so the trail no longer vanishes before the judgement catches up.
 - Fixed the chart editor losing its vocals after a F12 playtest: the preview no longer leaves the vocal tracks muted, and the editor re-arms them on return.
-- Fixed the iOS build quitting instantly on a fresh install: the first launch opens the asset-copy screen, whose background image falls back to the embedded assets (`Assets.getBitmapData → AssetLibrary.getImage → PNG::Decode`) and trips hxcpp's `GCFree Zone mismatch` assertion — a C++ level SIGTRAP that Haxe's try/catch cannot see, hence no blue screen and no log. The copy screen now uses a flat colour and decodes no external image on first launch.
+- Fixed the iOS build quitting instantly on a fresh install: the 11-29 lime build entered and exited the GC free zone unconditionally during PNG decoding, which nested into the outer zone and tripped an hxcpp assertion (a C++ level SIGTRAP — no blue screen, no log). The build is now pinned to the lime version from before that change.
 
 ## 0.6.14 — 2026-12-02
 
