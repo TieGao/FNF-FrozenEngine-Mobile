@@ -9,21 +9,33 @@
 
 #### 新功能
 
+- MIDI 导入后可在编辑器内实时调整声部、映射与键数，ghost 音符即时预览并一键应用到谱面。
 - [移动] 制谱器支持手指编辑：长按音符拖动、长按已选音符 0.5 秒调整长条、空白处轻滑直接画出长条。
 
 #### 改动
 
 - 制谱器帮助面板改为自适应排版：字号随屏幕高度缩放，桌面行数多时自动分两列，小屏不再看不全。
 
+#### 修复
+
+- 修复游戏内字体不跟随语言时，左下角歌曲信息的难度名显示成方块的问题（回退英文难度名）。
+- 修复 KE 风格长条：裁剪条件收紧到该段被实际判定命中后才触发，消除长条在被判定前就整段消失、视觉与判定不符的问题。
+
 ### English
 
 #### Added
 
+- MIDI imports now open a live panel in the chart editor: switch tracks, mapping and key count with instant ghost-note preview, then apply to the chart.
 - [Mobile] Chart editor touch editing: long-press a note to drag it, hold a selected note to adjust its sustain, and swipe after placing a note to draw the sustain.
 
 #### Changed
 
 - The chart editor help panel now auto-fits the display — font size scales with the screen height and long lists switch to two columns, so it no longer overflows on small screens.
+
+#### Fixed
+
+- Fixed the difficulty name in the bottom-left song info rendering as tofu when the in-game font does not follow the language; it now falls back to the English name.
+- Fixed KE-style sustains: clipping now only fires once a hold segment is actually registered as hit, so the trail no longer vanishes before the judgement catches up.
 
 ## 0.6.14 — 2026-12-02
 

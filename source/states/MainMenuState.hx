@@ -7,7 +7,6 @@ import states.editors.MasterEditorMenu;
 import options.psychoptions.PsychOptionsState;
 import options.OptionsState;
 import options.keoptions.KEOptionsMenu;
-import options.OptionsState;
 import backend.Highscore;
 import backend.UpdateChecker;
 import backend.UpdateChecker.UpdateAnnouncement;
