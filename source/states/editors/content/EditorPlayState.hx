@@ -305,15 +305,16 @@ class EditorPlayState extends MusicBeatSubstate
 			FlxG.sound.list.add(inst);
 			
 			inst.play();
-			vocals.play();
-			opponentVocals.play();
-			inst.time = vocals.time = opponentVocals.time = startPos - Conductor.offset;
+			inst.time = startPos - Conductor.offset;
 
 		// Song duration in a float, useful for the time left feature
 			songLength = inst.length;
 		}
 		
 		// 处理 vocals
+		// 人声就是编辑器那一组 FlxSound（openEditorPlayState 传进来的），generateSong() 为了倒计时静音
+		// 把它们归零了，这里必须和原版 104 一样抬回 1，否则预览从头到尾只有伴奏
+		vocals.volume = opponentVocals.volume = 1;
 		vocals.play();
 		opponentVocals.play();
 		vocals.time = startPos - Conductor.offset;
@@ -536,6 +537,10 @@ class EditorPlayState extends MusicBeatSubstate
 			finishTimer.destroy();
 
 		Conductor.songPosition = FlxG.sound.music.time = vocals.time = opponentVocals.time = startPos - Conductor.offset;
+
+		// 预览期间人声被压到 0（generateSong / noteMiss），退出前交还给编辑器的音量条
+		vocals.volume = EditorAudioState.effectiveVolume(EditorAudioState.CH_PLAYER);
+		opponentVocals.volume = EditorAudioState.effectiveVolume(EditorAudioState.CH_OPPONENT);
 
 		mobileControls.instance.visible = false;
 

@@ -15,11 +15,13 @@
 #### 改动
 
 - 制谱器帮助面板改为自适应排版：字号随屏幕高度缩放，桌面行数多时自动分两列，小屏不再看不全。
+- 制谱器右上角大分类页签支持用 G 键循环切换；G 不再兼任「重置播放速度」，速度需要回到 1.0 时拖播放速度滑条即可。
 
 #### 修复
 
 - 修复游戏内字体不跟随语言时，左下角歌曲信息的难度名显示成方块的问题（回退英文难度名）。
 - 修复 KE 风格长条：裁剪条件收紧到该段被实际判定命中后才触发，消除长条在被判定前就整段消失、视觉与判定不符的问题。
+- 修复制谱器按 F12 试玩后回到编辑器只剩伴奏、人声不响的问题：预览不再把人声音量压到 0，退出时也会把预览期间被标死的人声重新接回来。
 
 ### English
 
@@ -31,11 +33,13 @@
 #### Changed
 
 - The chart editor help panel now auto-fits the display — font size scales with the screen height and long lists switch to two columns, so it no longer overflows on small screens.
+- Chart editor: G now cycles the right-hand category tabs; it no longer doubles as a playback-rate reset (drag the rate slider back to 1.0 instead).
 
 #### Fixed
 
 - Fixed the difficulty name in the bottom-left song info rendering as tofu when the in-game font does not follow the language; it now falls back to the English name.
 - Fixed KE-style sustains: clipping now only fires once a hold segment is actually registered as hit, so the trail no longer vanishes before the judgement catches up.
+- Fixed the chart editor losing its vocals after a F12 playtest: the preview no longer leaves the vocal tracks muted, and the editor re-arms them on return.
 
 ## 0.6.14 — 2026-12-02
 

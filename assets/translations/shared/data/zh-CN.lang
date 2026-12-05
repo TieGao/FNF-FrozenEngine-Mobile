@@ -451,7 +451,7 @@ freeplay_empty_no_match: "没有找到匹配的歌曲"
 freeplay_search_placeholder: "搜索歌曲..."
 
 charting_help_prompt: "按F1查看帮助"
-charting_help_list: "W/S/鼠标滚轮 - 移动指挥时间\nA/D - 切换小节\nQ/E - 减少/增加音符长按长度\n按住Shift/Alt以4倍速度增加/减少移动\n\nF12 - 预览谱面\nEnter - 试玩谱面\nSpace - 停止/继续歌曲\n\nAlt + 单击 - 选择音符\nShift + 单击 - 选择/取消选择音符\n右键 - 选择框\n\nR - 重置小节\nShift + R - 回到歌曲起点\nZ/X - 缩放\n左右方向键 - 更改对齐方式\n左中括号/右中括号 - 更改歌曲播放速度\nALT + 左中括号/右中括号 - 重置歌曲播放速度\nCtrl + Z - 撤销\nCtrl + Y - 重做\nCtrl + X - 剪切选中音符\nCtrl + C - 复制选中音符\nCtrl + V - 粘贴复制音符\nCtrl + A - 选择当前小节所有音符\nCtrl + S - 快速保存"
+charting_help_list: "W/S/鼠标滚轮 - 移动指挥时间\nA/D - 切换小节\nQ/E - 减少/增加音符长按长度\n按住Shift/Alt以4倍速度增加/减少移动\n\nF12 - 预览谱面\nEnter - 试玩谱面\nSpace - 停止/继续歌曲\n\nAlt + 单击 - 选择音符\nShift + 单击 - 选择/取消选择音符\n右键 - 选择框\n\nR - 重置小节\nShift + R - 回到歌曲起点\nZ/X - 缩放\n左右方向键 - 更改对齐方式\n左中括号/右中括号 - 更改歌曲播放速度\nALT + 左中括号/右中括号 - 重置歌曲播放速度\nG - 切换右侧面板页签\nCtrl + Z - 撤销\nCtrl + Y - 重做\nCtrl + X - 剪切选中音符\nCtrl + C - 复制选中音符\nCtrl + V - 粘贴复制音符\nCtrl + A - 选择当前小节所有音符\nCtrl + S - 快速保存"
 
 musicplayer_playing: "播放中: {1}"
 musicplayer_paused: "暂停: {1}"

@@ -599,10 +599,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			"Swipe After Adding Note - Draw Sustain",
 			"Z - Hide Action TouchPad Buttons",
 			"V/D - Zoom in/out",
-			""
-			#if FLX_PITCH
-			,"G - Reset Song Playback Rate"
-			#end
+			"",
+			"G - Switch Right Panel Tab"
 			].join('\n') : [
 			"W/S/Mouse Wheel - Move Conductor's Time",
 			"A/D - Change Sections",
@@ -625,6 +623,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			"Left Bracket / Right Bracket - Change Song Playback Rate",
 			"ALT + Left Bracket / Right Bracket - Reset Song Playback Rate",
 			#end
+			"G - Switch Right Panel Tab",
 			"",
 			"Ctrl + Z - Undo",
 			"Ctrl + Y - Redo",
@@ -1165,7 +1164,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		var lastTime:Float = Conductor.songPosition;
 		outputAlpha = Math.max(0, outputAlpha - elapsed);
-		var holdingAlt:Bool = touchPad.buttonG.justPressed || FlxG.keys.pressed.ALT;
+		var holdingAlt:Bool = FlxG.keys.pressed.ALT;
 		if(FlxG.sound.music != null)
 		{
 			if(PsychUIInputText.focusOn == null) //If not typing anything
@@ -1203,14 +1202,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					}
 				}
 
-				if (touchPad.buttonG.justPressed)
+				if (touchPad.buttonG.justPressed || FlxG.keys.justPressed.G)
 				{
-					if(playbackRate != 1)
-					{
-						playbackRate = 1;
-						setPitch();
-					}
-					playbackSlider.value = playbackRate;
+					// G：循环切右上角大分类页签。原来是「重置播放速度」，
+					// 但 ALT + 左右括号本来就能重置，这个键位太浪费了
+					cycleMainBoxTab();
 				}
 
 				var goingBack:Bool = false;
@@ -3465,6 +3461,52 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		if(FlxG.sound.music != null) FlxG.sound.music.volume = EditorAudioState.effectiveVolume(EditorAudioState.CH_INST);
 		if(vocals != null) vocals.volume = EditorAudioState.effectiveVolume(EditorAudioState.CH_PLAYER);
 		if(opponentVocals != null) opponentVocals.volume = EditorAudioState.effectiveVolume(EditorAudioState.CH_OPPONENT);
+	}
+
+	/**
+	 * 从预览（EditorPlayState）回到编辑器时把人声接回来。
+	 *
+	 * 预览借用的就是编辑器这组 FlxSound，它会改 volume / play / time；更要命的是
+	 * FlxSound.startSound() 在 Sound.play() 返回 null（OpenFL 活跃声道打满）时会把 exists 置 false，
+	 * 之后该对象所有 play() 都直接早退 —— 症状就是「从预览回来只剩伴奏，得重开编辑器或点 Reload Audio」。
+	 * 所以除了还原音量，还要把死掉的 FlxSound 复活，并把时间对回音乐。
+	 */
+	function restoreVocalsAfterPreview():Void
+	{
+		updateAudioVolume();
+		if(FlxG.sound.music == null) return;
+
+		// 预览退出时 endSong() 已经把两边时间写成同一个值；这里只在音乐没在播时再对一次，
+		// 免得从别的子状态（缩略图设置之类）回来时把正在播的人声重启一遍
+		if(!FlxG.sound.music.playing)
+			vocals.time = opponentVocals.time = FlxG.sound.music.time;
+
+		reviveVocals(vocals, 1);
+		reviveVocals(opponentVocals, 2);
+
+		setPitch();
+		updateAudioVolume();
+	}
+
+	/** exists=false 的 FlxSound 只能重新 load / init 才能再播（play() 会直接早退） */
+	function reviveVocals(snd:FlxSound, playerIndex:Int):Void
+	{
+		if(snd == null || snd.exists) return;
+
+		// 优先按角色 postfix 重新取一次：_sound 可能已经被资源释放 dispose 掉，光 init 救不回来
+		if(PlayState.SONG.needsVoices)
+		{
+			var postfix:String = (playerIndex == 1) ? characterData.vocalsP1 : characterData.vocalsP2;
+			if(postfix == null || postfix.length < 1) postfix = (playerIndex == 1) ? 'Player' : 'Opponent';
+			var sound:Sound = Paths.voices(PlayState.SONG.song, postfix);
+			if(sound != null)
+			{
+				snd.load(sound);
+				return;
+			}
+		}
+
+		@:privateAccess snd.init(false, false, null);
 	}
 
 	var playbackRate:Float = 1;
@@ -6817,6 +6859,18 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		}
 	}
 
+	/** G 键：按顺序循环切 mainBox（右上角大分类）的页签 */
+	function cycleMainBoxTab():Void
+	{
+		if(mainBox == null || mainBox.tabs.length < 1) return;
+
+		// 收起状态先展开，否则切了页签也看不到内容
+		if(mainBox.isMinimized) mainBox.isMinimized = false;
+		mainBox.selectedIndex = (mainBox.selectedIndex + 1) % mainBox.tabs.length;
+		// 页签高亮只在鼠标移动/按下时刷新，键盘切换要手动催一次
+		mainBox.forceCheckNext = true;
+	}
+
 	function updateUpperBoxBg()
 	{
 		if(upperBox.selectedTab != null)
@@ -6870,7 +6924,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		upperBox.isMinimized = true;
 		upperBox.visible = mainBox.visible = infoBox.visible = true;
 		upperBox.bg.visible = false;
-		updateAudioVolume();
+		restoreVocalsAfterPreview();
 	}
 
 	override function destroy()
@@ -6883,6 +6937,19 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 		MetaNote.noteTypeTexts = [];
 		fileDialog.destroy();
+
+		// 这两条是手动 add 进 FlxG.sound.list 的（不是 state 的成员），不摘掉就每进一次编辑器多两条，
+		// Sound 也会被 currentTrackedSounds 一直钉着
+		if(vocals != null)
+		{
+			FlxG.sound.list.remove(vocals);
+			vocals.destroy();
+		}
+		if(opponentVocals != null)
+		{
+			FlxG.sound.list.remove(opponentVocals);
+			opponentVocals.destroy();
+		}
 		super.destroy();
 	}
 
