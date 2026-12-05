@@ -22,6 +22,7 @@
 - 修复游戏内字体不跟随语言时，左下角歌曲信息的难度名显示成方块的问题（回退英文难度名）。
 - 修复 KE 风格长条：裁剪条件收紧到该段被实际判定命中后才触发，消除长条在被判定前就整段消失、视觉与判定不符的问题。
 - 修复制谱器按 F12 试玩后回到编辑器只剩伴奏、人声不响的问题：预览不再把人声音量压到 0，退出时也会把预览期间被标死的人声重新接回来。
+- 修复 iOS 版点开图标立即闪退（黑屏一瞬退回桌面、无崩溃日志）：打包脚本注入的 `LSSupportsGameMode` / `GCSupportsGameMode` 会让系统在启动阶段按「游戏」接管进程，而引擎仍是旧式 AppDelegate + SDL 窗口（无 UIScene 生命周期），接管过程中被系统终止；现在只保留 `LSApplicationCategoryType`。
 
 ### English
 
@@ -40,6 +41,7 @@
 - Fixed the difficulty name in the bottom-left song info rendering as tofu when the in-game font does not follow the language; it now falls back to the English name.
 - Fixed KE-style sustains: clipping now only fires once a hold segment is actually registered as hit, so the trail no longer vanishes before the judgement catches up.
 - Fixed the chart editor losing its vocals after a F12 playtest: the preview no longer leaves the vocal tracks muted, and the editor re-arms them on return.
+- Fixed the iOS build quitting instantly on launch (black frame, straight back to the home screen, no crash log): the packaging script injected `LSSupportsGameMode` / `GCSupportsGameMode`, which made the system take over the process as a game during launch while the engine still uses the legacy AppDelegate + SDL window (no UIScene life cycle), so the process was terminated; only `LSApplicationCategoryType` is kept now.
 
 ## 0.6.14 — 2026-12-02
 

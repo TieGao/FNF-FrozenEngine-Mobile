@@ -401,21 +401,17 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :LSSupportsOpeningDocumentsInPlace" Info.plist
           /usr/libexec/PlistBuddy -c "Print :CADisableMinimumFrameDurationOnPhone" Info.plist
           # iOS 游戏模式（Game Mode）：
-          #   LSSupportsGameMode  —— iOS 18.6+ 官方键（WWDC25 "Level up your games" 指定写法）
-          #   GCSupportsGameMode  —— iOS 18.0~18.5 时代的旧键，已标记 deprecated，留着兼容老系统
-          #   LSApplicationCategoryType —— 系统最原始的"这是不是游戏"判据（mac 模板里也是这个值），
-          #     侧载 IPA 没有 App Store 元数据，只能靠 Info.plist 里的它
-          # 三者都写，覆盖 18.0 → 26 的全部判定路径。lime 8.4.0 的 iOS 模板不生成这些键，
-          # Project.xml 里的 <config:ios category_type> 平台代码根本没读取，只能打包前注入。
-          /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" Info.plist 2>/dev/null \
-            || /usr/libexec/PlistBuddy -c "Set :LSSupportsGameMode true" Info.plist
-          /usr/libexec/PlistBuddy -c "Add :GCSupportsGameMode bool true" Info.plist 2>/dev/null \
-            || /usr/libexec/PlistBuddy -c "Set :GCSupportsGameMode true" Info.plist
+          # ⚠️ 只写 LSApplicationCategoryType。
+          #
+          # LSSupportsGameMode / GCSupportsGameMode 曾在 0.6.14 注入，导致 iOSBuild_15
+          # （a4970e6b，11-29 02:08Z）起两台 iPhone 点开即闪退；同时期唯一改动是 676c55f0
+          # （只改 workflow，零源码），少这两个键的 iOSBuild_14（676193ea）同版本号、同
+          # iphoneos26.5 SDK 却正常。系统在 launch 阶段按「游戏」接管进程，而 lime/openfl
+          # 用旧式 AppDelegate + SDL 窗口（没有 UIScene），接管中直接被终止 —— 黑屏一瞬退回
+          # 桌面，连 Haxe 蓝屏 handler 都来不及挂。恢复 Game Mode 需先迁移 UIScene。
           /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.games" Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.games" Info.plist
           echo "--- Info.plist 游戏模式 key ---"
-          /usr/libexec/PlistBuddy -c "Print :LSSupportsGameMode" Info.plist
-          /usr/libexec/PlistBuddy -c "Print :GCSupportsGameMode" Info.plist
           /usr/libexec/PlistBuddy -c "Print :LSApplicationCategoryType" Info.plist
           ldid -S../../../${{ env.PROJECT_NAME }}/${{ env.PROJECT_NAME }}.entitlements ${{ env.PROJECT_NAME }}
           cd ..
