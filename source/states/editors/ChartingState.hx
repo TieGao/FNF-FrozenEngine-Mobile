@@ -7,6 +7,7 @@ import flixel.util.FlxSpriteUtil;
 import flixel.util.FlxStringUtil;
 import flixel.util.FlxDestroyUtil;
 import flixel.input.keyboard.FlxKey;
+import flixel.input.touch.FlxTouch;
 
 import lime.utils.Assets;
 import lime.media.AudioBuffer;
@@ -213,6 +214,58 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 	var isMovingNotes:Bool = false;
 	var movingNotesLastData:Int = 0;
 	var movingNotesLastY:Float = 0;
+
+	// ------------------------------------------------------------------
+	// 移动端长按拖拽手势
+	// ------------------------------------------------------------------
+	/** 长按多久进入拖拽（秒）。低于这个时间算短按，仍然走原来的选中/删除。 */
+	static inline var TOUCH_HOLD_TIME:Float = 0.22;
+	/** 长按判定期间允许的位移（世界像素），超过就认为用户是在滑动而不是长按。 */
+	static inline var TOUCH_HOLD_SLOP:Float = 16;
+	/** 已选中的 note 继续按住多久切到"拉 sustain"模式（秒，从按下算起）。 */
+	static inline var SUSTAIN_HOLD_TIME:Float = 0.5;
+	/** 拖拽提交阈值：位移超过它才算真的要移动，没超过说明用户还可能在等 sustain 模式。 */
+	static inline var DRAG_COMMIT_SLOP:Float = 12;
+	/** 空白处按下后滑动多少像素开始拉 sustain。 */
+	static inline var PULL_START_SLOP:Float = 10;
+	/** 当前按在 note 上、等待长按判定的手指，-1 = 没有 */
+	var pressTouchID:Int = -1;
+	var pressHoldTime:Float = 0;
+	var pressTouchX:Float = 0;
+	var pressTouchY:Float = 0;
+	var pressNote:MetaNote = null;
+	var pressColIndex:Int = 0;
+	var pressChartY:Float = 0;
+	/** 按下这条 note 时它是否已经被选中（决定长按 0.5s 能不能进 sustain 模式） */
+	var pressWasSelected:Bool = false;
+	/** 正在拖拽的手指，-1 = 没有。只有这根手指能改 note 位置。 */
+	var dragTouchID:Int = -1;
+	var dragGrabOffsetX:Float = 0;
+	var dragGrabOffsetY:Float = 0;
+	/** 拖拽开始时被抓住那条 note 的 chartY，用来算整体位移 */
+	var dragAnchorChartY:Float = 0;
+	/** 拖拽开始时的触摸 y（世界坐标）。位置按它算增量，镜头滚动 / 切小节都不会跳。 */
+	var dragStartTouchY:Float = 0;
+	var dragStartTouchX:Float = 0;
+	/** 从按下开始累计的按住时长，用来判定 0.5s 的 sustain 模式 */
+	var dragHoldTime:Float = 0;
+	/** 手指已明确在拖位置：一旦提交就不再升级成 sustain 模式 */
+	var dragCommitted:Bool = false;
+	/** 每条被移动的 note 在拖拽开始时的 chartY（拖动中按整体位移平移，避免逐帧累积误差） */
+	var dragOrigChartYs:Map<MetaNote, Float> = new Map();
+	var dragTargetChartY:Float = 0;
+	var dragSnapChartY:Float = 0;
+	var dragSnapColIndex:Int = 0;
+	/** 已进入"拉 sustain"模式 */
+	var sustainMode:Bool = false;
+	var sustainRefTouchY:Float = 0;
+	/** 进入 sustain 模式时每条 note 的长度，拖动时按增量设置 */
+	var sustainOrigLengths:Map<MetaNote, Float> = new Map();
+	/** 空白处轻滑拉 sustain：正在操作的手指 / note */
+	var pullTouchID:Int = -1;
+	var pullNote:MetaNote = null;
+	var pullStartTouchY:Float = 0;
+	var pullArmed:Bool = false;
 	
 	var vocals:FlxSound = new FlxSound();
 	var opponentVocals:FlxSound = new FlxSound();
@@ -243,6 +296,11 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 
 	var tipBg:FlxSprite;
 	var fullTipText:FlxText;
+	/** 帮助面板右列：单列放不下时启用 */
+	var fullTipTextRight:FlxText;
+	/** 帮助面板原始文本（按它做自适应排版，切语言后回到编辑器会重新 create） */
+	var helpRawText:String = '';
+	var helpTwoColumns:Bool = false;
 	
 	var vortexEnabled:Bool = false;
 	// 三条波形各自独立开关（固定位置：Inst 整条 / Player 左半 / Opponent 右半）
@@ -509,6 +567,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		fullTipText.cameras = [camUI];
 		fullTipText.scrollFactor.set();
 		fullTipText.visible = fullTipText.active = false;
+		add(fullTipText);
+
+		// 右列（只有单列放不下时才显示）
+		fullTipTextRight = new FlxText(0, 0, FlxG.width - 200);
+		fullTipTextRight.setFormat(Paths.font('vcr.ttf'), 24, FlxColor.WHITE, CENTER);
+		fullTipTextRight.antialiasing = ClientPrefs.data.antialiasing;
+		fullTipTextRight.cameras = [camUI];
+		fullTipTextRight.scrollFactor.set();
+		fullTipTextRight.visible = fullTipTextRight.active = false;
+		add(fullTipTextRight);
 		var defaultChartingHelp:String = (controls.mobileC) ? [
 			"Up/Down - Move Conductor's Time",
 			"Left/Right - Change Sections",
@@ -520,6 +588,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			"X - Stop/Resume Song",
 			"",
 			"Hold H and touch to Select Note(s)",
+			"Long Press Note - Drag/Move Note(s)",
+			"Long Press Selected Note - Adjust Sustain",
+			"Swipe After Adding Note - Draw Sustain",
 			"Z - Hide Action TouchPad Buttons",
 			"V/D - Zoom in/out",
 			""
@@ -557,15 +628,129 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			"Ctrl + A - Select all in current Section",
 			"Ctrl + S - Quicksave",
 		].join('\n');
-		fullTipText.text = Language.getPhrase(#if mobile 'mobile_charting_help_list' #else 'charting_help_list' #end, defaultChartingHelp);
-		fullTipText.screenCenter();
-		add(fullTipText);
+		helpRawText = Language.getPhrase(#if mobile 'mobile_charting_help_list' #else 'charting_help_list' #end, defaultChartingHelp);
+		layoutHelpPanel();
 		addTouchPad('LEFT_FULL', 'CHART_EDITOR');
 		super.create();
 	}
 
 	var gridColors:Array<FlxColor>;
 	var gridColorsOther:Array<FlxColor>;
+	/**
+	 * 帮助面板自适应排版。
+	 * 旧实现固定 24px + screenCenter，桌面 26 行在 720 画布上直接上下溢出。
+	 * 这里先挑一个能一屏放下的字号（上限 18/22，下限 12），
+	 * 缩到最小还放不下就转两列（优先在空行处切，别把一组说明拆开），
+	 * 最后按实际 hitbox 居中，换画布尺寸也不会被裁。
+	 */
+	function layoutHelpPanel():Void
+	{
+		if (fullTipText == null || fullTipTextRight == null || tipBg == null) return;
+
+		// 背景铺满当前画布（运行中可能换过分辨率）
+		tipBg.scale.set(FlxG.width, FlxG.height);
+		tipBg.updateHitbox();
+
+		var lines:Array<String> = helpRawText.split('\n');
+		if (lines.length < 1) lines = [''];
+
+		var availH:Float = FlxG.height - 60; // 上下各留 30px
+		var availW:Float = FlxG.width - 60;
+		var baseSize:Int = controls.mobileC ? 18 : 22;
+		var minSize:Int = 12;
+		var lineRatio:Float = 1.35; // vcr 行高约字号的 1.35 倍，留点余量
+
+		var size:Int = baseSize;
+		// 桌面行数多、画布够宽时优先两列：26 行拆成 13 行 × 2 列，字号不用被压到 15px。
+		// 移动端保持单列（屏幕物理尺寸小，两列反而难读）。
+		var twoCols:Bool = !controls.mobileC && lines.length > 15 && FlxG.width >= 900;
+
+		while (true)
+		{
+			var rowsPerCol:Int = twoCols ? Math.ceil(lines.length / 2) : lines.length;
+			var fitRows:Int = Math.floor(availH / (size * lineRatio));
+			if (fitRows >= rowsPerCol) break;
+
+			if (size > minSize)
+			{
+				size--;
+				continue;
+			}
+			if (!twoCols) // 字号到底还放不下：转两列再试
+			{
+				twoCols = true;
+				continue;
+			}
+			break;
+		}
+		helpTwoColumns = twoCols;
+		var rowsPerCol:Int = twoCols ? Math.ceil(lines.length / 2) : lines.length;
+
+		var font = Paths.font('vcr.ttf');
+		var colW:Float = twoCols ? (availW / 2 - 15) : Math.min(availW, FlxG.width - 200);
+
+		// 两列时优先在空行处切分，避免一组说明被拆到两列
+		var leftLines:Array<String> = lines;
+		var rightLines:Array<String> = [];
+		if (twoCols)
+		{
+			var splitAt:Int = rowsPerCol;
+			var bestDist:Int = 9999;
+			for (i in 1...lines.length)
+			{
+				if (lines[i].length == 0)
+				{
+					var d:Int = Std.int(Math.abs(i - rowsPerCol));
+					if (d < bestDist)
+					{
+						bestDist = d;
+						if (d <= 6) splitAt = i;
+					}
+				}
+			}
+			leftLines = lines.slice(0, splitAt);
+			rightLines = lines.slice(splitAt);
+		}
+
+		function applyCol(txt:FlxText, part:Array<String>):Void
+		{
+			txt.fieldWidth = colW;
+			txt.setFormat(font, size, FlxColor.WHITE, CENTER);
+			txt.text = part.join('\n');
+			txt.updateHitbox();
+		}
+
+		// 估算之外再按真实 hitbox 校一次：长行自动换行可能让实际高度超出预期
+		var guard:Int = 0;
+		while (true)
+		{
+			applyCol(fullTipText, leftLines);
+			if (twoCols) applyCol(fullTipTextRight, rightLines);
+
+			var maxH:Float = twoCols ? Math.max(fullTipText.height, fullTipTextRight.height) : fullTipText.height;
+			if (maxH <= availH || size <= minSize || guard++ >= 16) break;
+
+			size--;
+		}
+
+		if (!twoCols)
+		{
+			fullTipText.x = (FlxG.width - fullTipText.width) / 2;
+			fullTipText.y = (FlxG.height - fullTipText.height) / 2;
+			fullTipTextRight.text = '';
+			return;
+		}
+
+		var gap:Float = 30;
+		var totalW:Float = fullTipText.width + gap + fullTipTextRight.width;
+		var startX:Float = (FlxG.width - totalW) / 2;
+		var topY:Float = (FlxG.height - Math.max(fullTipText.height, fullTipTextRight.height)) / 2;
+		fullTipText.x = startX;
+		fullTipText.y = topY;
+		fullTipTextRight.x = startX + fullTipText.width + gap;
+		fullTipTextRight.y = topY;
+	}
+
 	function changeTheme(changeTo:ChartingTheme, ?doSave:Bool = true)
 	{
 		var oldTheme:ChartingTheme = theme;
@@ -996,7 +1181,9 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						});
 					}
 					var vis:Bool = !fullTipText.visible;
+					if (vis) layoutHelpPanel(); // 每次打开都按当前画布重排
 					tipBg.visible = tipBg.active = fullTipText.visible = fullTipText.active = vis;
+					fullTipTextRight.visible = fullTipTextRight.active = vis && helpTwoColumns;
 				}
 
 				if (touchPad.buttonZ.justPressed)
@@ -1479,9 +1666,42 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			{
 				if(touch.justPressed && (touch.overlaps(mainBox.bg) || touch.overlaps(infoBox.bg)))
 					ignoreClickForThisFrame = true;
-		
-				if(isMovingNotes && touch.justReleased)
-					stopMovingNotes();
+
+				// ① 正在拖拽：只有发起拖拽的那根手指能改 note。
+				// 旧实现里 for 会遍历所有手指、任意手指 justReleased 都 stopMovingNotes()，
+				// 双指时两根手指同时写 movingNotes → 瞬移 + 提前结束，这是"手感差"的主要来源之一。
+				// 放在按钮屏蔽之前：拖到虚拟按键上方时不能让拖拽卡住。
+				if(dragTouchID != -1)
+				{
+					if(touch.touchPointID != dragTouchID) continue;
+
+					updateTouchDrag(touch, elapsed);
+					if(touch.justReleased) finishTouchDrag();
+					continue;
+				}
+
+				// ② 长按判定：按在 note 上的那根手指。
+				if(pressTouchID != -1 && touch.touchPointID == pressTouchID)
+				{
+					var swallowed:Bool = updatePressCandidate(elapsed, touch);
+					if(dragTouchID != -1 || swallowed) continue;
+
+					if(touch.justReleased || !touch.pressed)
+					{
+						var hit:MetaNote = pressNote;
+						cancelPressCandidate();
+						if(hit != null) shortTapNote(hit);
+					}
+					continue;
+				}
+
+				// ③ 空白处轻滑拉 sustain：单击已经加好 note，这里只处理后续滑动。
+				if(pullTouchID != -1 && touch.touchPointID == pullTouchID)
+				{
+					updatePullSustain(touch);
+					if(touch.justReleased || !touch.pressed) finishPullSustain();
+					continue;
+				}
 
 				// 点在虚拟按键上的触摸不参与谱面编辑（同 mainBox/infoBox 的点击屏蔽）：
 				// 否则按 ↑2/↓2 拉 sustain 时，触摸落在网格左侧空当，先走"点空白处取消选中"
@@ -1509,6 +1729,7 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					else diffY = Math.max(diffY, 0);
 		
 					var noteData:Int = Math.floor(diffX / GRID_SIZE);
+					var colIndex:Int = noteData; // 含事件列的列索引，长按拖拽用它做抓取基准
 					dummyArrow.visible = !selectionBox.visible;
 					dummyArrow.x = gridBg.x + noteData * GRID_SIZE;
 					if(SHOW_EVENT_COLUMN)
@@ -1523,73 +1744,17 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 						dummyArrow.y = gridBg.y + t;
 					}
 		
-					if(isMovingNotes)
-					{
-						// Move note data
-						var nData:Int = Std.int(Math.max(0, noteData));
-						if(movingNotesLastData != nData)
-						{
-							var isFirst:Bool = true;
-							var movingNotesMinData:Int = 0;
-							var movingNotesMaxData:Int = 0;
-							for (note in selectedNotes) //Find boundaries first
-							{
-								if(note == null || note.isEvent) continue;
-			
-								var data:Int = note.songData[1];
-								if(isFirst || data < movingNotesMinData) movingNotesMinData = data;
-								if(data > movingNotesMaxData) movingNotesMaxData = data;
-								isFirst = false;
-							}
-		
-							var diff:Int = nData - movingNotesLastData;
-							var maxn:Int = (GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER) - 1;
-							movingNotesMinData += diff;
-							movingNotesMaxData += diff;
-							if(movingNotesMinData < 0)
-								diff -= movingNotesMinData;
-							else if(movingNotesMaxData > maxn)
-								diff -= movingNotesMaxData - maxn;
-		
-							for (note in movingNotes)
-							{
-								if(note == null || note.isEvent) continue; //Events shouldn't change note data as they don't have one
-		
-								note.changeNoteData(note.songData[1] + diff);
-								positionNoteXByData(note);
-							}
-						}
-						movingNotesLastData = nData;
-		
-						// Move note strum time
-						if(dummyArrow.y != movingNotesLastY)
-						{
-							var diff:Float = dummyArrow.y - movingNotesLastY;
-							var curSecRow:Int = 0;
-							for (note in movingNotes) //Try to figure out new strum time for the notes, DEFINITELY INACCURATE WITH BPM CHANGING, ALTHOUGH UNTESTED
-							{
-								if(note == null) continue;
-		
-								note.chartY += diff;
-								var row:Float = (note.chartY / GRID_SIZE) * curZoom;
-								while(curSecRow + 1 < cachedSectionRow.length && cachedSectionRow[curSecRow] <= row)
-								{
-									curSecRow++;
-								}
-		
-								note.setStrumTime(Math.max(-5000, note.strumTime + (diff * cachedSectionCrochets[curSecRow] / 4) / GRID_SIZE * curZoom));
-								positionNoteYOnTime(note, curSecRow);
-								if(note.isEvent) cast (note, EventMetaNote).updateEventText();
-							}
-							movingNotesLastY = dummyArrow.y;
-						}
-					}
-					else if(touch.justPressed && !ignoreClickForThisFrame)
+					if(touch.justPressed && !ignoreClickForThisFrame)
 					{
 						if(FlxG.keys.pressed.CONTROL && touch.justPressed)
 						{
 							if(selectedNotes.length > 0)
+							{
 								moveSelectedNotes(noteData, dummyArrow.y);
+								// 触摸屏 + 物理键盘（Ctrl）进来的拖拽，同样交给手势状态机，
+								// 否则后面没有任何代码更新 movingNotes，会卡在拖拽态。
+								attachTouchDrag(touch, colIndex);
+							}
 							else
 								showOutput('You must select notes to move them!', true);
 						}
@@ -1621,22 +1786,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 									}
 		
 									trace('Notes selected: ' + selectedNotes.length);
+									if(selectedNotes.length == 1) onSelectNote();
+									forceDataUpdate = true;
 								}
-								else if(!FlxG.keys.pressed.CONTROL) // Remove Note/Event
+								else if(!FlxG.keys.pressed.CONTROL) // 短按删除，长按拖动
 								{
-									var kind:String = !closest.isEvent ? 'note' : 'event';
-									trace('Removed $kind at time: ${closest.strumTime}');
-									if(!closest.isEvent)
-										notes.remove(closest);
-									else
-										events.remove(cast (closest, EventMetaNote));
-		
-									selectedNotes.remove(closest);
-									curRenderedNotes.remove(closest, true);
-									addUndoAction(DELETE_NOTE, !closest.isEvent ? {notes: [closest]} : {events: [closest]});
+									// 先只记录候选，长按超时进拖拽；松手没超时就按原来的删除处理。
+									// 这里不置 forceDataUpdate：候选阶段还没有任何数据变化，重建 note 列表纯属浪费。
+									beginPressCandidate(touch, closest, colIndex);
 								}
-								if(selectedNotes.length == 1) onSelectNote();
-								forceDataUpdate = true;
 							}
 							else if(!holdingAlt && touch.y >= gridBg.y && touch.y < gridBg.y + gridBg.height) // Add note
 							{
@@ -1669,6 +1827,8 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		
 									selectedNotes.push(noteAdded);
 									addUndoAction(ADD_NOTE, {notes: [noteAdded]});
+									// 同一根手指继续往下滑 = 直接拉 sustain（单击则保持原样）
+									beginPullSustain(touch, noteAdded);
 								}
 								else if(!lockedEvents)
 								{
@@ -1708,6 +1868,15 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 					dummyArrow.visible = false;
 				}
 			}
+
+			// 手指被系统中断（来电 / 手势导航 / 应用切后台）时 list 里会直接消失，
+			// 这里兜底收尾，避免 dragTouchID 永远挂着导致编辑器再也点不动。
+			if(dragTouchID != -1 && !isTouchStillDown(dragTouchID))
+				finishTouchDrag();
+			if(pressTouchID != -1 && !isTouchStillDown(pressTouchID))
+				cancelPressCandidate();
+			if(pullTouchID != -1 && !isTouchStillDown(pullTouchID))
+				finishPullSustain();
 		} else {
 
 		if(isMovingNotes && FlxG.mouse.justReleased)
@@ -2099,6 +2268,16 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 		events.sort(PlayState.sortByTime);
 		movingNotes.clear();
 		isMovingNotes = false;
+		// 拖拽可能被别的路径终止（右键 / ESC / 删除），这里统一收掉手势状态，
+		// 否则 dragTouchID 会一直挂着，之后所有触摸都被当成本次拖拽。
+		dragTouchID = -1;
+		dragOrigChartYs.clear();
+		sustainOrigLengths.clear();
+		sustainMode = false;
+		dragCommitted = false;
+		dragHoldTime = 0;
+		dummyArrow.alpha = 1;
+		dummyArrow.color = FlxColor.WHITE;
 		softReloadNotes();
 	}
 
@@ -2129,6 +2308,453 @@ class ChartingState extends MusicBeatState implements PsychUIEventHandler.PsychU
 			if (touch.pressed || touch.justReleased) return true;
 
 		return false;
+	}
+
+	// ------------------------------------------------------------------
+	// 移动端长按拖拽手势
+	//
+	// 旧实现只有 `Ctrl + 点击` 能进入 isMovingNotes，手机上没有 Ctrl，
+	// 移动端实际上根本拖不了 note。这里补一套移动端手势：
+	//   · 短按 note   → 原来的删除
+	//   · 长按 note   → 进入拖拽，note 连续跟手，dummyArrow 半透明显示吸附落点
+	//   · 拖拽中      → 只有发起拖拽的那根手指能改位置（单指独占）
+	//   · 松手        → 整组按 quant 落格
+	// ------------------------------------------------------------------
+
+	function isTouchStillDown(id:Int):Bool
+	{
+		for (touch in FlxG.touches.list)
+			if (touch.touchPointID == id && (touch.pressed || touch.justReleased)) return true;
+
+		return false;
+	}
+
+	/**
+	 * chartY（网格内容像素）→ 谱面时间（毫秒）。
+	 * 与 `positionNoteYOnTime` 严格互逆：1 行 = GRID_SIZE * curZoom 像素 = crochet/4 毫秒。
+	 * 用目标像素直接反算时间，而不是逐帧累加 delta，跨 BPM 段时不会滚雪球。
+	 */
+	function chartYToStrumTime(chartY:Float):Float
+	{
+		if (cachedSectionRow == null || cachedSectionRow.length == 0) return 0;
+
+		var rowF:Float = chartY / (GRID_SIZE * curZoom);
+		var sec:Int = 0;
+		while (sec + 1 < cachedSectionRow.length && cachedSectionRow[sec + 1] <= rowF)
+			sec++;
+
+		return cachedSectionTimes[sec] + (rowF - cachedSectionRow[sec]) * (cachedSectionCrochets[sec] / 4);
+	}
+
+	/** 把 note 直接摆到指定 chartY：拖动中视觉严格跟手，不经过 positionNoteYOnTime 的 -150 钳制。 */
+	function positionNoteByChartY(note:MetaNote, chartY:Float):Void
+	{
+		note.chartY = chartY;
+		note.y = chartY + (GRID_SIZE / 2 - note.height / 2);
+	}
+
+	/** 记录"按在 note 上、等待长按判定"的手指。短按仍然走原来的删除。 */
+	function beginPressCandidate(touch:FlxTouch, note:MetaNote, colIndex:Int):Void
+	{
+		// 已经有一根手指在等长按了：别让第二根覆盖它，否则第一根永远等不到判定
+		if (pressTouchID != -1) return;
+
+		pressTouchID = touch.touchPointID;
+		pressHoldTime = 0;
+		pressTouchX = touch.x;
+		pressTouchY = touch.y;
+		pressNote = note;
+		pressColIndex = colIndex;
+		pressChartY = note.chartY;
+		pressWasSelected = selectedNotes.contains(note);
+	}
+
+	function cancelPressCandidate():Void
+	{
+		pressTouchID = -1;
+		pressHoldTime = 0;
+		pressNote = null;
+	}
+
+	/**
+	 * 长按判定。
+	 * @return true 表示这次触摸已被吃掉（滑动取消 / 进入拖拽），调用方不要再按短按处理。
+	 */
+	function updatePressCandidate(elapsed:Float, touch:FlxTouch):Bool
+	{
+		if (pressTouchID == -1 || touch.touchPointID != pressTouchID) return false;
+
+		// 手指在判定窗口内滑走了：不算长按，也不算点击，避免一边滑一边误删 note
+		if (Math.abs(touch.x - pressTouchX) > TOUCH_HOLD_SLOP || Math.abs(touch.y - pressTouchY) > TOUCH_HOLD_SLOP)
+		{
+			cancelPressCandidate();
+			return true;
+		}
+
+		// 还没到阈值就松手：交给调用方按短按处理
+		if (touch.justReleased || !touch.pressed) return false;
+
+		pressHoldTime += elapsed;
+		if (pressHoldTime < TOUCH_HOLD_TIME) return false;
+
+		if (pressNote != null && pressNote.exists)
+		{
+			// 按住的是未选中的 note：先单选它，再进入拖拽
+			if (!selectedNotes.contains(pressNote))
+			{
+				var sel = selectedNotes.copy();
+				resetSelectedNotes();
+				selectedNotes = [pressNote];
+				onSelectNote();
+				addUndoAction(SELECT_NOTE, {old: sel, current: selectedNotes.copy()});
+			}
+			beginTouchDrag(touch);
+			return true;
+		}
+
+		cancelPressCandidate();
+		return true;
+	}
+
+	/** 短按（长按未成立）命中 note：沿用原来的即时删除行为。 */
+	function shortTapNote(closest:MetaNote):Void
+	{
+		// 候选期间可能被另一根手指删掉了（多指），销毁过的对象不能再进撤销栈
+		if (closest == null || !closest.exists) return;
+
+		var kind:String = !closest.isEvent ? 'note' : 'event';
+		trace('Removed $kind at time: ${closest.strumTime}');
+		if(!closest.isEvent)
+			notes.remove(closest);
+		else
+			events.remove(cast (closest, EventMetaNote));
+
+		selectedNotes.remove(closest);
+		curRenderedNotes.remove(closest, true);
+		addUndoAction(DELETE_NOTE, !closest.isEvent ? {notes: [closest]} : {events: [closest]});
+
+		if(selectedNotes.length == 1) onSelectNote();
+		forceDataUpdate = true;
+	}
+
+	function beginTouchDrag(touch:FlxTouch):Void
+	{
+		var anchorData:Int = pressNote.isEvent ? 0 : Std.int(Math.max(0, pressNote.songData[1]));
+		moveSelectedNotes(anchorData, gridBg.y + pressNote.chartY);
+		if (!isMovingNotes)
+		{
+			cancelPressCandidate();
+			return;
+		}
+
+		dragTouchID = touch.touchPointID;
+		dragAnchorChartY = pressNote.chartY;
+		dragStartTouchY = touch.y;
+		dragStartTouchX = touch.x;
+		// 0.5s 的 sustain 判定从**按下**算起，所以把候选阶段累计的时间接过来
+		dragHoldTime = pressHoldTime;
+		dragCommitted = false;
+		sustainMode = false;
+		dragGrabOffsetY = touch.y - (gridBg.y + pressNote.chartY);
+		// 抓取偏移按"列中心"记，否则按在 note 右半边时 round 会在第一帧直接跳一列
+		dragGrabOffsetX = touch.x - (gridBg.x + pressColIndex * GRID_SIZE + GRID_SIZE / 2);
+		dragTargetChartY = dragAnchorChartY;
+		dragSnapChartY = dragAnchorChartY;
+		dragSnapColIndex = pressColIndex;
+		movingNotesLastData = anchorData;
+
+		dragOrigChartYs.clear();
+		for (note in movingNotes.members)
+		{
+			if (note == null) continue;
+			dragOrigChartYs.set(note, note.chartY);
+		}
+		sustainOrigLengths.clear();
+
+		dummyArrow.visible = true;
+		dummyArrow.alpha = 0.45;
+		dummyArrow.color = 0x66FF99;
+
+		#if mobile
+		lime.ui.Haptic.vibrate(0, 15);
+		#end
+
+		cancelPressCandidate();
+	}
+
+	/** 把当前触摸接到已经进入 isMovingNotes 的拖拽上（Ctrl+点击 / 外部发起的拖拽）。 */
+	function attachTouchDrag(touch:FlxTouch, colIndex:Int):Void
+	{
+		if (!isMovingNotes) return;
+
+		var anchor:MetaNote = null;
+		for (note in movingNotes.members)
+		{
+			if (note != null && !note.isEvent)
+			{
+				anchor = note;
+				break;
+			}
+		}
+		if (anchor == null) return;
+
+		dragTouchID = touch.touchPointID;
+		dragAnchorChartY = anchor.chartY;
+		dragStartTouchY = touch.y;
+		dragStartTouchX = touch.x;
+		// Ctrl 路径是"直接拖"，不参与 0.5s sustain 升级
+		dragHoldTime = 0;
+		dragCommitted = true;
+		sustainMode = false;
+		dragGrabOffsetY = touch.y - (gridBg.y + anchor.chartY);
+		dragGrabOffsetX = touch.x - (gridBg.x + colIndex * GRID_SIZE + GRID_SIZE / 2);
+		dragTargetChartY = anchor.chartY;
+		dragSnapChartY = anchor.chartY;
+		dragSnapColIndex = colIndex;
+		movingNotesLastData = Std.int(Math.max(0, anchor.songData[1]));
+
+		dragOrigChartYs.clear();
+		for (note in movingNotes.members)
+		{
+			if (note == null) continue;
+			dragOrigChartYs.set(note, note.chartY);
+		}
+
+		dummyArrow.visible = true;
+		dummyArrow.alpha = 0.45;
+		dummyArrow.color = 0x66FF99;
+	}
+	function updateTouchDrag(touch:FlxTouch, elapsed:Float):Void
+	{
+		if (!isMovingNotes)
+		{
+			dragTouchID = -1;
+			return;
+		}
+
+		dragHoldTime += elapsed;
+
+		// 已进入 sustain 模式：只调长度，不再动位置
+		if (sustainMode)
+		{
+			updateSustainMode(touch);
+			return;
+		}
+
+		// 位移提交：超过死区才算"真的要移动"，没超过时位置钉在原点，
+		// 这样"按住不动等 0.5s"不会被手指抖动带着走。
+		var rawDy:Float = touch.y - dragStartTouchY;
+		var rawDx:Float = touch.x - dragStartTouchX;
+		if (!dragCommitted && (Math.abs(rawDy) > DRAG_COMMIT_SLOP || Math.abs(rawDx) > DRAG_COMMIT_SLOP))
+			dragCommitted = true;
+
+		if (!dragCommitted)
+		{
+			// 按住的本来就是已选中的 note：0.5s 后升级成拉 sustain
+			if (pressWasSelected && dragHoldTime >= SUSTAIN_HOLD_TIME)
+			{
+				enterSustainMode(touch);
+				return;
+			}
+			return;
+		}
+
+		// 绝对 chartY：按下点 + 手指位移增量。不用 touch.y - gridBg.y，
+		// 因为播放 / 切小节时 gridBg.y 会突变，拖到一半 note 会瞬移。
+		var targetY:Float = dragAnchorChartY + (touch.y - dragStartTouchY);
+
+		var minY:Float = gridBg.y + (prevGridBg.visible ? -prevGridBg.height : 0);
+		var maxY:Float = gridBg.y + gridBg.height + (nextGridBg.visible ? nextGridBg.height : 0);
+		targetY = FlxMath.bound(targetY, minY, maxY);
+		dragTargetChartY = targetY;
+
+		// 吸附落点：以谱面开头的绝对行网格为基准（切小节不会改变吸附相位），步长要乘 curZoom。
+		// 按住 Y（= 桌面的 Shift）时不吸附，和原来的精细调整语义保持一致。
+		var snapStep:Float = GRID_SIZE * curZoom * 16 / curQuant;
+		dragSnapChartY = touchPad.buttonY.pressed ? targetY : Math.round(targetY / snapStep) * snapStep;
+
+		// 列：以抓取时的列中心为基准，round 天然带半格滞回
+		var colF:Float = (touch.x - gridBg.x - dragGrabOffsetX) / GRID_SIZE - 0.5;
+		var minCol:Int = SHOW_EVENT_COLUMN ? 1 : 0;
+		var maxCol:Int = (GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER) - 1 + (SHOW_EVENT_COLUMN ? 1 : 0);
+		dragSnapColIndex = Std.int(FlxMath.bound(Math.round(colF), minCol, maxCol));
+
+		var nData:Int = dragSnapColIndex - (SHOW_EVENT_COLUMN ? 1 : 0);
+		if (movingNotesLastData != nData)
+		{
+			var isFirst:Bool = true;
+			var movingNotesMinData:Int = 0;
+			var movingNotesMaxData:Int = 0;
+			for (note in selectedNotes) //Find boundaries first
+			{
+				if(note == null || note.isEvent) continue;
+
+				var data:Int = note.songData[1];
+				if(isFirst || data < movingNotesMinData) movingNotesMinData = data;
+				if(data > movingNotesMaxData) movingNotesMaxData = data;
+				isFirst = false;
+			}
+
+			var diff:Int = nData - movingNotesLastData;
+			var maxn:Int = (GRID_PLAYERS * GRID_COLUMNS_PER_PLAYER) - 1;
+			movingNotesMinData += diff;
+			movingNotesMaxData += diff;
+			if(movingNotesMinData < 0)
+				diff -= movingNotesMinData;
+			else if(movingNotesMaxData > maxn)
+				diff -= movingNotesMaxData - maxn;
+
+			for (note in movingNotes.members)
+			{
+				if(note == null || note.isEvent) continue;
+				note.changeNoteData(note.songData[1] + diff);
+				positionNoteXByData(note);
+			}
+			movingNotesLastData = nData;
+		}
+
+		// 时间：连续跟手，松手才落格
+		var delta:Float = targetY - dragAnchorChartY;
+		for (note in movingNotes.members)
+		{
+			if (note == null) continue;
+
+			var baseY:Float = dragOrigChartYs.exists(note) ? dragOrigChartYs.get(note) : note.chartY;
+			var newY:Float = baseY + delta;
+			note.setStrumTime(Math.max(-5000, chartYToStrumTime(newY)));
+			positionNoteByChartY(note, newY);
+			if(note.isEvent) cast (note, EventMetaNote).updateEventText();
+		}
+
+		dummyArrow.visible = true;
+		dummyArrow.x = gridBg.x + dragSnapColIndex * GRID_SIZE;
+		dummyArrow.y = dragSnapChartY;
+	}
+
+	/** 已选中 note 按住 0.5s：从"移动"切到"拉 sustain"。 */
+	function enterSustainMode(touch:FlxTouch):Void
+	{
+		sustainMode = true;
+		sustainRefTouchY = touch.y;
+		sustainOrigLengths.clear();
+		for (note in movingNotes.members)
+		{
+			if (note == null) continue;
+			sustainOrigLengths.set(note, note.sustainLength);
+		}
+
+		dummyArrow.visible = true;
+		dummyArrow.alpha = 0.6;
+		dummyArrow.color = 0xFFAA33;
+
+		#if mobile
+		lime.ui.Haptic.vibrate(0, 25);
+		#end
+	}
+
+	/** sustain 模式：上下滑动按"行"换算长度，setSustainLength 内部会吸到半行。 */
+	function updateSustainMode(touch:FlxTouch):Void
+	{
+		var deltaRows:Float = (touch.y - sustainRefTouchY) / (GRID_SIZE * curZoom);
+
+		for (note in movingNotes.members)
+		{
+			if (note == null || note.isEvent) continue;
+
+			var sec:Int = sectionForStrumTime(note.strumTime);
+			var lineTime:Float = cachedSectionCrochets[sec] / 4;
+			var base:Float = sustainOrigLengths.exists(note) ? sustainOrigLengths.get(note) : 0;
+			note.setSustainLength(Math.max(0, base + deltaRows * lineTime), lineTime, curZoom);
+		}
+
+		dummyArrow.visible = false;
+	}
+
+	/** 时间 → 所属小节索引（与 cachedSectionTimes 对齐） */
+	function sectionForStrumTime(time:Float):Int
+	{
+		var sec:Int = 0;
+		if (cachedSectionTimes == null) return 0;
+		while (sec + 1 < cachedSectionTimes.length && cachedSectionTimes[sec + 1] <= time)
+			sec++;
+		return sec;
+	}
+
+	// ------------------------------------------------------------------
+	// 空白处轻滑拉 sustain
+	// 单击空白仍然是"加一个 note"；同一根手指接着往下滑就把 sustain 拉出来，
+	// 不需要先加 note 再去按 ↑2/↓2。
+	// ------------------------------------------------------------------
+
+	function beginPullSustain(touch:FlxTouch, note:MetaNote):Void
+	{
+		if (pullTouchID != -1) return;
+
+		pullTouchID = touch.touchPointID;
+		pullNote = note;
+		pullStartTouchY = touch.y;
+		pullArmed = false;
+	}
+
+	function updatePullSustain(touch:FlxTouch):Void
+	{
+		if (pullTouchID == -1 || touch.touchPointID != pullTouchID) return;
+
+		if (pullNote == null || !pullNote.exists || pullNote.isEvent)
+		{
+			finishPullSustain();
+			return;
+		}
+
+		var dy:Float = touch.y - pullStartTouchY;
+		if (!pullArmed)
+		{
+			if (Math.abs(dy) < PULL_START_SLOP) return;
+			pullArmed = true;
+		}
+
+		var sec:Int = sectionForStrumTime(pullNote.strumTime);
+		var lineTime:Float = cachedSectionCrochets[sec] / 4;
+		var len:Float = dy / (GRID_SIZE * curZoom) * lineTime;
+		pullNote.setSustainLength(Math.max(0, len), lineTime, curZoom);
+	}
+
+	function finishPullSustain():Void
+	{
+		pullTouchID = -1;
+		pullNote = null;
+		pullArmed = false;
+	}
+
+	/** 松手：整组按吸附点落格，然后交回普通编辑状态。 */
+	function finishTouchDrag():Void
+	{
+		if (isMovingNotes)
+		{
+			// sustain 模式下位置没动过（dragSnapChartY 还停在按下点），delta = 0，
+			// 直接走一遍也不会改变位置，只是把时间写回 songData。
+			var delta:Float = dragSnapChartY - dragAnchorChartY;
+			for (note in movingNotes.members)
+			{
+				if (note == null) continue;
+
+				var baseY:Float = dragOrigChartYs.exists(note) ? dragOrigChartYs.get(note) : note.chartY;
+				var newY:Float = baseY + delta;
+				note.setStrumTime(Math.max(-5000, chartYToStrumTime(newY)));
+				positionNoteByChartY(note, newY);
+				if(note.isEvent) cast (note, EventMetaNote).updateEventText();
+			}
+			stopMovingNotes();
+		}
+
+		dragTouchID = -1;
+		dragOrigChartYs.clear();
+		sustainOrigLengths.clear();
+		sustainMode = false;
+		dragCommitted = false;
+		dragHoldTime = 0;
+		dummyArrow.alpha = 1;
+		dummyArrow.color = FlxColor.WHITE;
 	}
 
 	// 是否指在某个 UI 面板上（面板背景缩到最小化时只剩标签栏高度，所以直接用 bg 的实际矩形）

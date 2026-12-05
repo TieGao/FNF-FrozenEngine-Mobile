@@ -5,6 +5,26 @@
 
 ## 未发布 / Unreleased
 
+### 中文
+
+#### 新功能
+
+- [移动] 制谱器支持手指编辑：长按音符拖动、长按已选音符 0.5 秒调整长条、空白处轻滑直接画出长条。
+
+#### 改动
+
+- 制谱器帮助面板改为自适应排版：字号随屏幕高度缩放，桌面行数多时自动分两列，小屏不再看不全。
+
+### English
+
+#### Added
+
+- [Mobile] Chart editor touch editing: long-press a note to drag it, hold a selected note to adjust its sustain, and swipe after placing a note to draw the sustain.
+
+#### Changed
+
+- The chart editor help panel now auto-fits the display — font size scales with the screen height and long lists switch to two columns, so it no longer overflows on small screens.
+
 ## 0.6.14 — 2026-12-02
 
 ### 中文

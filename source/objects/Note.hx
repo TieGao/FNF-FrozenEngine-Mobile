@@ -546,6 +546,15 @@ class Note extends FlxSprite
 
 	var _lastNoteOffX:Float = 0;
 	static var _lastValidChecked:String; //optimization
+	/** (texture|postfix) → 皮肤解算结果。对齐 NF 的 Note.loadedNote，见 reloadNote 里的三级回退。 */
+	public static var loadedNote:Map<String, {skin:String, styleBase:String, skinPostfix:String}> = new Map();
+
+	/** 换皮肤 / 换场时要丢：noteTheme 改了但 postfix 没变，键会撞上旧解算。 */
+	public static function resetSkinCache():Void
+	{
+		loadedNote.clear();
+		_lastValidChecked = '';
+	}
 	public var originalHeight:Float = 6;
 	public var correctionOffset:Float = 0; //dont mess with this
 	public function reloadNote(texture:String = '', postfix:String = '') {
@@ -566,26 +575,43 @@ class Note extends FlxSprite
 			}
 		}
 
-		var skin:String = (texture.length < 1) ? getNoteSkinPath(postfix) : texture + postfix;
-		// 玩家皮肤后缀叠加前的基础贴图：体系判定 / 三级回退的层级都按它认，别用叠过后缀的路径去比对
-		var styleBase:String = skin;
+		var skin:String = null;
+		var styleBase:String = null;
+		var skinPostfix:String = null;
+
+		// 皮肤解析缓存（对齐 NF 的 loadedNote）：getNoteSkinPath 里的三级回退靠
+		// NoteSkinStyle.exists → Paths.fileExists 现查文件，auto / legacy 体系下每个 note
+		// 都要跑数次 stat。同一次面里 (texture, postfix) 的解算结果恒定，缓存一份。
+		var loadKey:String = texture + '|' + postfix;
+		var cachedLoad = loadedNote.get(loadKey);
+		if (cachedLoad == null)
+		{
+			var baseSkin:String = (texture.length < 1) ? getNoteSkinPath(postfix) : texture + postfix;
+			var newPostfix:String = getNoteSkinPostfix();
+			var customSkin:String = baseSkin + newPostfix;
+			var path:String = PlayState.isPixelStage ? 'pixelUI/' : '';
+			var finalSkin:String = baseSkin;
+			if(customSkin == _lastValidChecked || Paths.fileExists('images/' + path + customSkin + '.png', IMAGE))
+			{
+				finalSkin = customSkin;
+				_lastValidChecked = customSkin;
+			}
+			else newPostfix = '';
+
+			cachedLoad = {skin: finalSkin, styleBase: baseSkin, skinPostfix: newPostfix};
+			loadedNote.set(loadKey, cachedLoad);
+		}
+		skin = cachedLoad.skin;
+		styleBase = cachedLoad.styleBase;
+		skinPostfix = cachedLoad.skinPostfix;
 
 		var animName:String = null;
 		if(animation.curAnim != null) {
 			animName = animation.curAnim.name;
 		}
 
-		var skinPixel:String = skin;
+		var skinPixel:String = styleBase;
 		var lastScaleY:Float = scale.y;
-		var skinPostfix:String = getNoteSkinPostfix();
-		var customSkin:String = skin + skinPostfix;
-		var path:String = PlayState.isPixelStage ? 'pixelUI/' : '';
-		if(customSkin == _lastValidChecked || Paths.fileExists('images/' + path + customSkin + '.png', IMAGE))
-		{
-			skin = customSkin;
-			_lastValidChecked = customSkin;
-		}
-		else skinPostfix = '';
 
 		// 贴图定下来了：记下实际用的皮肤、判定着色体系（RGB 掩码贴图 / 烤色 legacy 贴图）
 		skinPath = skin;
