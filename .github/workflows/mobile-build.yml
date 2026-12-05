@@ -38,13 +38,17 @@ jobs:
             # 对齐 mobile-release.yml 的出包参数。-ONLY_ARMV7 是旧参数，Project.xml
             # 现在写死 <architecture name="arm64" exclude="armv7" if="android" />，
             # 两者互相矛盾，别再用它。
-            buildArgs: "android -final"
+            #
+            # 日常构建固定出「薄包」（-D NO_BASE_GAME_FILES，与 release 的 noBase 变体同口径）：
+            # 只用于编译验证 / 冒烟测试，省掉变体内容的代码与数据打包。要测完整内容
+            # （Erect / Pico / BF / Collab）用 mobile-release.yml 出的包，别在这里加回来。
+            buildArgs: "android -final -D NO_BASE_GAME_FILES"
             setupCommand: sh ./setup/unix.sh
             artifactName: androidBuild
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
           - name: iOS
             os: macos-latest
-            buildArgs: "ios -final -nosign"
+            buildArgs: "ios -final -nosign -D NO_BASE_GAME_FILES"
             setupCommand: sh ./setup/unix.sh
             artifactName: iOSBuild
             artifactPath: "export/release/ios/build/Release-iphoneos/*.ipa"

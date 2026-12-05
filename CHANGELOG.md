@@ -22,7 +22,7 @@
 - 修复游戏内字体不跟随语言时，左下角歌曲信息的难度名显示成方块的问题（回退英文难度名）。
 - 修复 KE 风格长条：裁剪条件收紧到该段被实际判定命中后才触发，消除长条在被判定前就整段消失、视觉与判定不符的问题。
 - 修复制谱器按 F12 试玩后回到编辑器只剩伴奏、人声不响的问题：预览不再把人声音量压到 0，退出时也会把预览期间被标死的人声重新接回来。
-- 修复 iOS 版点开图标立即闪退（黑屏一瞬退回桌面、无崩溃日志）：打包脚本注入的 `LSSupportsGameMode` / `GCSupportsGameMode` 会让系统在启动阶段按「游戏」接管进程，而引擎仍是旧式 AppDelegate + SDL 窗口（无 UIScene 生命周期），接管过程中被系统终止；现在只保留 `LSApplicationCategoryType`。
+- 修复 iOS 版点开图标立即闪退（黑屏一瞬退回桌面、无崩溃日志）：打包脚本按 iOS 18.0–18.6 的旧键 `GCSupportsGameMode` 声明游戏模式，该键在 iOS 26 已弃用、行为无文档保证；现在按 Apple 现行写法只保留 `LSSupportsGameMode`（iOS 18.6+）与 `LSApplicationCategoryType`，游戏模式照常生效。
 
 ### English
 
@@ -41,7 +41,7 @@
 - Fixed the difficulty name in the bottom-left song info rendering as tofu when the in-game font does not follow the language; it now falls back to the English name.
 - Fixed KE-style sustains: clipping now only fires once a hold segment is actually registered as hit, so the trail no longer vanishes before the judgement catches up.
 - Fixed the chart editor losing its vocals after a F12 playtest: the preview no longer leaves the vocal tracks muted, and the editor re-arms them on return.
-- Fixed the iOS build quitting instantly on launch (black frame, straight back to the home screen, no crash log): the packaging script injected `LSSupportsGameMode` / `GCSupportsGameMode`, which made the system take over the process as a game during launch while the engine still uses the legacy AppDelegate + SDL window (no UIScene life cycle), so the process was terminated; only `LSApplicationCategoryType` is kept now.
+- Fixed the iOS build quitting instantly on launch (black frame, straight back to the home screen, no crash log): the packaging script declared Game Mode through `GCSupportsGameMode`, the iOS 18.0–18.6 key that is deprecated on iOS 26 with no guaranteed behaviour; it now follows Apple's current guidance and keeps only `LSSupportsGameMode` (iOS 18.6+) plus `LSApplicationCategoryType`, so Game Mode still applies.
 
 ## 0.6.14 — 2026-12-02
 

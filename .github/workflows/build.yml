@@ -84,21 +84,20 @@ jobs:
           # ===== 添加结束 =====
 
           # ===== 游戏模式（Game Mode）=====
-          # ⚠️ 只写 LSApplicationCategoryType（App Store 元数据 + 系统分类，侧载无副作用）。
+          # 只写官方推荐的 LSSupportsGameMode（iOS 18.6+ / iPadOS 18.6+，Apple 文档原话：
+          # "just add LSSupportsGameMode key in your game's info.plist and set it to true"，
+          # 没有 UIScene 之类的前置条件；moonlight-ios 等生产项目也是只加这一个键）。
           #
-          # LSSupportsGameMode / GCSupportsGameMode 曾在 0.6.14 打包时注入，结果是
-          # iOSBuild_15（commit a4970e6b，11-29 02:08Z）起两台 iPhone 点开即闪退：
-          # 同一版本号 0.6.14、同一 iphoneos26.5 SDK、同一份可执行文件结构，仅多这三个键的
-          # 包崩，而少这三个键的 iOSBuild_14（676193ea）正常。676c55f0 那次提交只改 workflow、
-          # 零源码改动，所以不是代码问题。
+          # GCSupportsGameMode 不再写入：Apple 把它标成 iOS 18.0–18.6 的弃用键
+          # （"Deprecated: Use LSSupportsGameMode instead"）。它在 0.6.14 打包时和 LS 键一起
+          # 注入过，而那批包（iOSBuild_15 起）在两台 iPhone 上点开即闪退 —— 弃用键在
+          # iOS 26 上的行为没有文档保证，是本次最先要排除的变量。
           #
-          # 机制：这两个键让系统在 launch 阶段按「游戏」接管进程（Game Mode 依赖 UIScene
-          # 生命周期），而 lime/openfl 的 iOS 模板是旧式 AppDelegate + SDL 窗口，系统接管
-          # 过程中直接终止进程 —— 表现就是黑屏一瞬退回桌面，连 Haxe 的蓝屏崩溃 handler 都
-          # 来不及挂（所以没有任何 crash/latest.log）。
-          # 想恢复 Game Mode 必须先迁移到 UIScene 生命周期，只加 key 会再次闪退。
+          # LSApplicationCategoryType 是 App Store 元数据 / 系统分类，侧载无副作用，保留。
+          /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :LSSupportsGameMode true" Info.plist
           /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.games" Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.games" Info.plist
           echo "--- Info.plist 游戏模式 key ---"
+          /usr/libexec/PlistBuddy -c "Print :LSSupportsGameMode" Info.plist
           /usr/libexec/PlistBuddy -c "Print :LSApplicationCategoryType" Info.plist
           # ===== 游戏模式添加结束 =====
           
