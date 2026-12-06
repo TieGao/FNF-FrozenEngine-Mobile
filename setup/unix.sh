@@ -41,7 +41,13 @@ haxelib install hxp --skip-dependencies --always
 # 装完跑一次 `libhxcpp setup`：它用 haxelib dev 把 `hxcpp` 这个名字重定向过去，
 # 所有 -lib hxcpp 的库（lime / flxanimate / hxvlc …）自动拿到同一份运行时。
 # setup 只作用于本次构建的项目内 .haxelib，不碰全局；要回退是 `haxelib run libhxcpp off`。
-haxelib install libhxcpp 6.0.4 --skip-dependencies
+# 6.1.0 还没发到 lib.haxe.org（最高 6.0.4），走 git 并钉 commit；
+# git 版不带预编译的 build tool，要现场编一次 hxcpp.n（release 版才自带）。
+haxelib git libhxcpp https://github.com/openfl/libhxcpp ff4d17f3a301a17e1baf76e7f8e1977616d7ebc6 --skip-dependencies
+LIBHXCPP_DIR=$(haxelib libpath libhxcpp 2>/dev/null | grep -m1 -E '^([A-Za-z]:[/\\]|/)' | tr -d '\r' || true)
+if [ -n "$LIBHXCPP_DIR" ] && [ ! -f "$LIBHXCPP_DIR/hxcpp.n" ]; then
+	( cd "$LIBHXCPP_DIR/tools/hxcpp" && haxe compile.hxml ) || echo "[setup] libhxcpp build tool 编译失败"
+fi
 haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate 0188d47c982913eb10fad7bd75f062ddfc680f4b --always
 haxelib git linc_luajit https://github.com/TieGao/linc_luajit_largs 82388eb8d9eb084d91da6ff63de44426c4df0a6e --always
 haxelib git luahscript https://github.com/VapireMox/luahscript 122acb150ba5a55d02b138c2530fa5619fb06c3a --always

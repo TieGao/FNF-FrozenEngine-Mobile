@@ -29,10 +29,12 @@ haxelib git openfl https://github.com/TieGao/openfl --skip-dependencies --always
 haxelib git moonchart https://github.com/MaybeMaru/moonchart.git --skip-dependencies || exit /b 1
 haxelib install format --skip-dependencies || exit /b 1
 haxelib install hxp --skip-dependencies || exit /b 1
-rem 运行时改用 libhxcpp 6.0.4（openfl 接续维护的 hxcpp，170+ 修复），不再拉 TieGao/hxcpp。
+rem 运行时改用 libhxcpp（openfl 接续维护的 hxcpp，170+ 修复），不再拉 TieGao/hxcpp。
+rem 6.1.0 未发布到 lib.haxe.org，走 git 钉 commit；git 版要编一次 build tool
+rem （tools/hxcpp 里 haxe compile.hxml，CI 的 unix.sh 里有这段，本地已编过）。
 rem 最后的 `libhxcpp setup` 用 haxelib dev 把 `hxcpp` 这个名字重定向过去，
 rem 所有 -lib hxcpp 的库自动拿到同一份运行时；回退是 `haxelib run libhxcpp off`。
-haxelib install libhxcpp 6.0.4 --skip-dependencies || exit /b 1
+haxelib git libhxcpp https://github.com/openfl/libhxcpp ff4d17f3a301a17e1baf76e7f8e1977616d7ebc6 --skip-dependencies || exit /b 1
 haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate 0188d47c982913eb10fad7bd75f062ddfc680f4b --always --skip-dependencies || exit /b 1
 haxelib git linc_luajit https://github.com/TieGao/linc_luajit_largs 82388eb8d9eb084d91da6ff63de44426c4df0a6e --always --skip-dependencies || exit /b 1
 haxelib git luahscript https://github.com/VapireMox/luahscript 122acb150ba5a55d02b138c2530fa5619fb06c3a --always || exit /b 1
