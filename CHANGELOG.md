@@ -11,11 +11,13 @@
 
 - MIDI 导入后可在编辑器内实时调整声部、映射与键数，ghost 音符即时预览并一键应用到谱面。
 - [移动] 制谱器支持手指编辑：长按音符拖动、长按已选音符 0.5 秒调整长条、空白处轻滑直接画出长条。
+- 歌曲音轨支持流式解码：边播边解码，长曲不再整轨 PCM 进内存（Inst + 人声通常省 60~90MB/首），游玩、Freeplay 试听与编辑器试玩全部生效；配套的 funkin.vis 补丁让频谱分析按 1 秒窗口现解 PCM，ABot 音箱 / 底部波形不降级。高级设置新增「流式加载歌曲音轨」开关，谱面编辑器波形仍整轨解码。
 
 #### 改动
 
 - 制谱器帮助面板改为自适应排版：字号随屏幕高度缩放，桌面行数多时自动分两列，小屏不再看不全。
 - 制谱器右上角大分类页签支持用 G 键循环切换；G 不再兼任「重置播放速度」，速度需要回到 1.0 时拖播放速度滑条即可。
+- 制谱器针对高音符密度 / 超长曲目优化：缩略图密度图合并成单张位图、note 预览条改为按需重建、换节渲染改用二分区间；Fatal Finale（11380 notes / 30 分钟）编辑器帧率从 30 提升到 166–200。按 F3 可开关分阶段耗时探针。
 
 #### 修复
 
@@ -30,11 +32,13 @@
 
 - MIDI imports now open a live panel in the chart editor: switch tracks, mapping and key count with instant ghost-note preview, then apply to the chart.
 - [Mobile] Chart editor touch editing: long-press a note to drag it, hold a selected note to adjust its sustain, and swipe after placing a note to draw the sustain.
+- Song audio can now be streamed: tracks are decoded as they play instead of being loaded whole, saving 60-90MB per long song (instrumental + vocals). Applies to gameplay, Freeplay previews and the editor playtest; the bundled funkin.vis patch decodes the spectrum window on the fly, so ABot speakers and the Freeplay bars keep working. Toggle under Advanced settings; chart editor waveforms still decode the whole track.
 
 #### Changed
 
 - The chart editor help panel now auto-fits the display — font size scales with the screen height and long lists switch to two columns, so it no longer overflows on small screens.
 - Chart editor: G now cycles the right-hand category tabs; it no longer doubles as a playback-rate reset (drag the rate slider back to 1.0 instead).
+- Chart editor performance for dense / very long charts: the minimap density bar is now a single bitmap, the note preview strip rebuilds only when the chart changes, and section rendering uses binary-searched ranges. Fatal Finale (11,380 notes / 30 min) goes from 30 to 166-200 fps in the editor. F3 toggles a per-stage timing probe.
 
 #### Fixed
 
