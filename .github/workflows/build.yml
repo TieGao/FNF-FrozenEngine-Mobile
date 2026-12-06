@@ -84,20 +84,24 @@ jobs:
           # ===== 添加结束 =====
 
           # ===== 游戏模式（Game Mode）=====
-          # 只写官方推荐的 LSSupportsGameMode（iOS 18.6+ / iPadOS 18.6+，Apple 文档原话：
-          # "just add LSSupportsGameMode key in your game's info.plist and set it to true"，
-          # 没有 UIScene 之类的前置条件；moonlight-ios 等生产项目也是只加这一个键）。
+          # 三个键都写，覆盖全部判定路径：
+          #   LSSupportsGameMode     —— iOS 18.6+ / iPadOS 18.6+ 的官方键（Apple 文档：
+          #                             "just add LSSupportsGameMode key ... set it to true"，
+          #                             没有 UIScene 前置条件；moonlight-ios 等生产项目也用它）
+          #   GCSupportsGameMode     —— iOS 18.0–18.6 的键，文档标了 deprecated，但**弃用不等于不读**：
+          #                             实测 iOS 18.7.8 的 iPhone 12 上只写 LS 键时 Game Mode 不生效，
+          #                             补回 GC 键才恢复。iOS 18.x 后期仍认它。
+          #   LSApplicationCategoryType —— 系统分类判据（侧载 IPA 没有 App Store 元数据）
           #
-          # GCSupportsGameMode 不再写入：Apple 把它标成 iOS 18.0–18.6 的弃用键
-          # （"Deprecated: Use LSSupportsGameMode instead"）。它在 0.6.14 打包时和 LS 键一起
-          # 注入过，而那批包（iOSBuild_15 起）在两台 iPhone 上点开即闪退 —— 弃用键在
-          # iOS 26 上的行为没有文档保证，是本次最先要排除的变量。
-          #
-          # LSApplicationCategoryType 是 App Store 元数据 / 系统分类，侧载无副作用，保留。
+          # 注：0.6.14 那批包（iOSBuild_15 起）闪退曾怀疑是这三个键，后经实验排除 ——
+          # 拿 iOSBuild_14 的二进制只补这三个键重打包，全新安装照常启动。真正的元凶是
+          # lime 11-29 的 PNG 解码 GC 断言（见 setup/unix.sh 的钉版本说明）。
           /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :LSSupportsGameMode true" Info.plist
+          /usr/libexec/PlistBuddy -c "Add :GCSupportsGameMode bool true" Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :GCSupportsGameMode true" Info.plist
           /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.games" Info.plist 2>/dev/null || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.games" Info.plist
           echo "--- Info.plist 游戏模式 key ---"
           /usr/libexec/PlistBuddy -c "Print :LSSupportsGameMode" Info.plist
+          /usr/libexec/PlistBuddy -c "Print :GCSupportsGameMode" Info.plist
           /usr/libexec/PlistBuddy -c "Print :LSApplicationCategoryType" Info.plist
           # ===== 游戏模式添加结束 =====
           

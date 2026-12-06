@@ -400,19 +400,23 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :UIFileSharingEnabled" Info.plist
           /usr/libexec/PlistBuddy -c "Print :LSSupportsOpeningDocumentsInPlace" Info.plist
           /usr/libexec/PlistBuddy -c "Print :CADisableMinimumFrameDurationOnPhone" Info.plist
-          # iOS 游戏模式（Game Mode）：
-          # 只写 LSSupportsGameMode（iOS 18.6+ 官方键，Apple 文档明确"加这一个键即可"，
-          # 无 UIScene 前置要求；moonlight-ios 等生产项目同样只加它）。
-          # GCSupportsGameMode 是 iOS 18.0–18.6 的弃用键（"Use LSSupportsGameMode instead"），
-          # 0.6.14 曾和 LS 键一起注入，而那批包（iOSBuild_15 起）在 iPhone 上点开即闪退，
-          # 弃用键在 iOS 26 上无文档保证，不再写入。
-          # LSApplicationCategoryType 是 App Store 元数据 / 系统分类，侧载无副作用。
+          # iOS 游戏模式（Game Mode）：三个键都写，覆盖全部判定路径。
+          #   LSSupportsGameMode     —— iOS 18.6+ 官方键（Apple: 加这一个键即可，无 UIScene 前置）
+          #   GCSupportsGameMode     —— iOS 18.0–18.6 的键，文档标 deprecated 但**仍会被读**：
+          #                             实测 iOS 18.7.8 的 iPhone 12 只写 LS 键时 Game Mode 不生效，
+          #                             补回 GC 键才恢复
+          #   LSApplicationCategoryType —— 系统分类判据（侧载没有 App Store 元数据）
+          # 注：曾怀疑这三个键导致闪退，已被实验排除（_14 二进制 + 三键照常启动）；
+          # 真凶是 lime 11-29 的 PNG 解码 GC 断言，见 setup/unix.sh 的钉版本说明。
           /usr/libexec/PlistBuddy -c "Add :LSSupportsGameMode bool true" Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :LSSupportsGameMode true" Info.plist
+          /usr/libexec/PlistBuddy -c "Add :GCSupportsGameMode bool true" Info.plist 2>/dev/null \
+            || /usr/libexec/PlistBuddy -c "Set :GCSupportsGameMode true" Info.plist
           /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.games" Info.plist 2>/dev/null \
             || /usr/libexec/PlistBuddy -c "Set :LSApplicationCategoryType public.app-category.games" Info.plist
           echo "--- Info.plist 游戏模式 key ---"
           /usr/libexec/PlistBuddy -c "Print :LSSupportsGameMode" Info.plist
+          /usr/libexec/PlistBuddy -c "Print :GCSupportsGameMode" Info.plist
           /usr/libexec/PlistBuddy -c "Print :LSApplicationCategoryType" Info.plist
           ldid -S../../../${{ env.PROJECT_NAME }}/${{ env.PROJECT_NAME }}.entitlements ${{ env.PROJECT_NAME }}
           cd ..
