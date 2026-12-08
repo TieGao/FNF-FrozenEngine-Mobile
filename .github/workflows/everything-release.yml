@@ -1,8 +1,8 @@
 name: Everything + Release
 
 # 按主版 main-release.yml 的流程重做：矩阵 -> build.yml(干净复用) -> Releaser -> extra-content。
-# 矩阵 = 移动端两条（Android / iOS）+ 桌面端五条（Windows / Linux x86_64 / Linux ARM64 /
-# macOS x86_64 / macOS ARM64），即"什么都发一遍"。
+# 矩阵 = 移动端两条（Android / iOS）+ 桌面端六条（Windows x86_64 / Windows ARM64 /
+# Linux x86_64 / Linux ARM64 / macOS x86_64 / macOS ARM64），即"什么都发一遍"。
 #
 # exclude_extra 语义：
 #   - 桌面端：打包（zip）前从产物目录 rm 掉 content/VanillaSongs 四类，与主版一致；
@@ -94,6 +94,18 @@ jobs:
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
             setupCommand: .\"setup/windows.bat"
             artifactName: windowsBuild-x86_64
+            artifactPath: export\release\windows\bin\*
+
+          # ================= Windows ARM64 =================
+          # arm64 原生包，走与 mobile-release.yml 同一条路：windows-2022 自带
+          # MSVC ARM64 生成工具；产物目录与 x64 一致（export/release/windows/bin），
+          # 只是 ndll 换 arm64，artifactName 单独区分。
+          - name: Windows ARM64
+            os: windows-2022
+            buildArgs: "windows -arm64 -D HXCPP_ARM64"
+            noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
+            setupCommand: .\"setup/windows.bat"
+            artifactName: windowsBuild-arm64
             artifactPath: export\release\windows\bin\*
 
           # ================= Linux x86_64 =================
@@ -200,6 +212,17 @@ jobs:
         run: |
           cd "${{ github.workspace }}/WindowsBuild"
           zip -r /home/runner/${{ env.PROJECT_NAME }}-Windows.zip .
+
+      # ---------------- Windows ARM64 ----------------
+      - name: Download Windows ARM64 Build
+        uses: actions/download-artifact@main
+        with:
+           name: windowsBuild-arm64
+           path: ${{ github.workspace }}/WindowsBuild-arm64
+      - name: Pack Windows ARM64 Build
+        run: |
+          cd "${{ github.workspace }}/WindowsBuild-arm64"
+          zip -r /home/runner/${{ env.PROJECT_NAME }}-Windows-arm64.zip .
 
       # ---------------- Linux x86_64 ----------------
       - name: Download Linux Build
