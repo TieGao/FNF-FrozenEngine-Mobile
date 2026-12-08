@@ -65,8 +65,9 @@ jobs:
       matrix:
         include:
           # ================= Android =================
+          # Android NDK 交叉编译不依赖 Apple 工具链，挪到 Intel 池分担 M1 槽位。
           - name: Android
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: "android -final"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
             setupCommand: sh ./setup/unix.sh
@@ -74,8 +75,9 @@ jobs:
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
 
           # ================= iOS =================
+          # iOS 必须 arm64（Xcode）；xcode-27 迁入者少、排队更短，不兼容则退回 macos-15。
           - name: iOS
-            os: macos-latest
+            os: xcode-27
             buildArgs: "ios -final -nosign"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
             setupCommand: sh ./setup/unix.sh
@@ -113,8 +115,9 @@ jobs:
             artifactPath: export/release/linux/bin/*
 
           # ================= macOS x86_64 =================
+          # x86_64 产物走 Intel runner，原生编译更快也更闲。
           - name: macOS x86_64
-            os: macos-26
+            os: macos-15-intel
             setupCommand: sh ./setup/unix.sh
             buildArgs: "mac -64 -D HXCPP_M64"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
@@ -122,8 +125,9 @@ jobs:
             artifactPath: export/release/macos/bin/*
 
           # ================= macOS ARM64 =================
+          # arm64 产物走 arm runner；显式 macos-15 避开 macos-latest 拥挤标签。
           - name: macOS ARM64
-            os: macos-latest
+            os: macos-15
             setupCommand: sh ./setup/unix.sh
             buildArgs: "mac -arm64 -D HXCPP_ARM64"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
