@@ -71,8 +71,10 @@ jobs:
       matrix:
         include:
           # ================= Android =================
+          # Android NDK 交叉编译不依赖 Apple 工具链，挪到 Intel 池分担 M1 槽位；
+          # 与主版 macOS x86_64 同池，两个 x86 侧 job 都躲开拥挤的 macos-latest。
           - name: Android
-            os: macos-latest
+            os: macos-15-intel
             buildArgs: "android -final"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
             noBaseArgs: "-D NO_BASE_GAME_FILES"
@@ -81,8 +83,11 @@ jobs:
             artifactPath: "export/release/android/bin/app/build/outputs/apk/release/*.apk"
 
           # ================= iOS =================
+          # iOS 必须 arm64（Xcode）；用 xcode-27（macOS 27 + Xcode 27，arm64-only）
+          # 而非 macos-latest——新镜像迁的人少，排队明显更短。如签名/SDK 不兼容
+          # 再退回 macos-15（同为 arm64 显式标签）。
           - name: iOS
-            os: macos-latest
+            os: xcode-27
             buildArgs: "ios -final -nosign"
             noExtraArgs: "-D NO_BASE_GAME_ERECT_CONTENT -D NO_BASE_GAME_PICO -D NO_BASE_GAME_BF -D NO_BASE_GAME_COLLAB"
             noBaseArgs: "-D NO_BASE_GAME_FILES"
