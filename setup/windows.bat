@@ -23,8 +23,9 @@ rem lime 钉到 self-built 提交，别改回浮动分支：11-29 的 self-built
 rem System::GCEnterBlocking/GCExitBlocking（内部走 hx::EnterGCFreeZone，不进检查），
 rem 外层 AutoGCFreeZone 已占着时会把它关掉 → ExitGCFreeZone 命中
 rem CriticalGCError("GCFree Zone mismatch") → SIGTRAP，iOS 首启加载内嵌 PNG 直接闪退。
-rem 详见 setup/unix.sh 里同一行的注释。
-haxelib git lime https://github.com/IceTheAxe/lime 1d3f8f944312635e343ebd428866a9ec36d567f9 --always || exit /b 1
+rem 12-07 上游 5c7bb043 已修（gc_try_blocking + 守卫），12-08 的 4cdf8588 带上修复且
+rem 含 AudioBuffer.duration，故解钉到此版。详见 setup/unix.sh 同段注释。
+haxelib git lime https://github.com/IceTheAxe/lime 4cdf8588667e5eb0bbdf4fd1986756ec99c73bc2 --always || exit /b 1
 haxelib git openfl https://github.com/TieGao/openfl --skip-dependencies --always || exit /b 1
 haxelib git moonchart https://github.com/MaybeMaru/moonchart.git --skip-dependencies || exit /b 1
 haxelib install format --skip-dependencies || exit /b 1
@@ -35,6 +36,12 @@ rem （tools/hxcpp 里 haxe compile.hxml，CI 的 unix.sh 里有这段，本地�
 rem 最后的 `libhxcpp setup` 用 haxelib dev 把 `hxcpp` 这个名字重定向过去，
 rem 所有 -lib hxcpp 的库自动拿到同一份运行时；回退是 `haxelib run libhxcpp off`。
 haxelib git libhxcpp https://github.com/openfl/libhxcpp ff4d17f3a301a17e1baf76e7f8e1977616d7ebc6 --skip-dependencies || exit /b 1
+rem git 版不带预编译的 build tool，必须现场编一次 hxcpp.n，否则 lime build 会弹
+rem "Would you like to do this now [y/n]" 等 30 秒超时（CI 非交互，必挂）。unix.sh 已有同段。
+for /f "usebackq tokens=*" %%i in (`haxelib libpath libhxcpp`) do set "LIBHXCPP_DIR=%%i"
+if defined LIBHXCPP_DIR if not exist "%LIBHXCPP_DIR%hxcpp.n" (
+	pushd "%LIBHXCPP_DIR%tools\hxcpp" && haxe compile.hxml && popd || exit /b 1
+)
 haxelib git flxanimate https://github.com/Dot-Stuff/flxanimate 0188d47c982913eb10fad7bd75f062ddfc680f4b --always --skip-dependencies || exit /b 1
 haxelib git linc_luajit https://github.com/TieGao/linc_luajit_largs 82388eb8d9eb084d91da6ff63de44426c4df0a6e --always --skip-dependencies || exit /b 1
 haxelib git luahscript https://github.com/VapireMox/luahscript 122acb150ba5a55d02b138c2530fa5619fb06c3a --always || exit /b 1

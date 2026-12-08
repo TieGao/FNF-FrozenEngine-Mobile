@@ -23,17 +23,16 @@ haxelib install extension-androidtools 2.2.2 --skip-dependencies
 haxelib git moonchart https://github.com/MaybeMaru/moonchart.git --skip-dependencies
 haxelib git extension-document-picker https://github.com/TieGao/extension-document-picker fe-patches --skip-dependencies
 # lime 钉到 self-built 提交，**不要改回浮动分支**。
-# 2026-11-29 01:20Z 的 self-built（2044f289f，上游 f5561395）在 PNG.cpp 里加了
+# 历史：2026-11-29 的 self-built（2044f289f）在 PNG.cpp 加了
 #   System::GCEnterBlocking() / GCExitBlocking()
-# 这两个内部走 hxcpp 的 gc_enter_blocking() → hx::EnterGCFreeZone()，是**不进检查**的版本；
-# 外层 lime_image_load_file 的 AutoGCFreeZone 已经占着 free zone 时，PNG 内层再 Enter/Exit 一对
-# 会把外层状态关掉，外层析构再 Exit 就命中 hxcpp 的
+# 内部走 hxcpp 的 gc_enter_blocking() → hx::EnterGCFreeZone()（不进检查）；外层
+# AutoGCFreeZone 已占着时内层再 Enter/Exit 一对会关掉外层状态，外层析构再 Exit 命中
 #   CriticalGCError("GCFree Zone mismatch") → SIGTRAP
 # 表现为 iOS 全新安装点开即闪退（CopyState 加载第一张内嵌 PNG 时崩）。
-# 11-26 的 1d3f8f944 还没有这套代码，是已验证可用的最后一份。
-# ⚠️ 解钉条件：上游把 GCEnterBlocking/GCExitBlocking 改成 gc_try_blocking()/gc_try_unblocking()
-# 并重新 self-built 之后，再把下面的 SHA 换成新的。
-haxelib git lime https://github.com/IceTheAxe/lime 1d3f8f944312635e343ebd428866a9ec36d567f9 --always
+# 2026-12-07 上游 5c7bb043 已改成 gc_try_blocking() + gcBlockingEntered 守卫，
+# 2026-12-08 的 self-built 4cdf8588（CI run 47950041754，ios/macos 全绿）带上了修复，
+# 同时含 AudioBuffer.duration（fork funkin.vis 的 StreamPcmWindow 需要），故解钉到此版。
+haxelib git lime https://github.com/IceTheAxe/lime 4cdf8588667e5eb0bbdf4fd1986756ec99c73bc2 --always
 haxelib git openfl https://github.com/TieGao/openfl --skip-dependencies --always
 haxelib install format --skip-dependencies --always
 haxelib install hxp --skip-dependencies --always
