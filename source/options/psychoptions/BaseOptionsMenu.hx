@@ -127,6 +127,11 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		changeSelection(0);
 		reloadCheckboxes();
 		setupOptionScroller();
+
+		// Psych 设置页的触摸板：Psych Mobile 的基础逻辑，双端都放。
+		// 用 LEFT_FULL 而不是纯 UP_DOWN —— 这一页里有 INT / FLOAT / PERCENT / STRING 选项，
+		// 全靠左右键调值；LEFT_FULL 自带上下，翻行不受影响。
+		addTouchPad('LEFT_FULL', 'A_B');
 	}
 
 	public function addOption(option:Option) {
@@ -147,6 +152,12 @@ class BaseOptionsMenu extends MusicBeatSubstate
 	
 	override function update(elapsed:Float)
 	{
+		// 触摸板按着时让列表拖拽让路：否则一边按方向键/返回，一边手指（或鼠标）还压着屏幕，
+		// 列表会跟着那根指针滚。绑定按键期间同理。
+		// 必须写在 super.update() 之前 —— optionScroller 是成员，super.update() 里就已经跑过它了。
+		if (optionScroller != null)
+			optionScroller.inputAllow = !bindingKey && !TouchUtil.padBusy(touchPad);
+
 		super.update(elapsed);
 
 		if(bindingKey)
@@ -176,18 +187,23 @@ class BaseOptionsMenu extends MusicBeatSubstate
 			FlxG.sound.play(Paths.sound('scrollMenu'), 0.4);
 		}
 
-		// 鼠标点击处理
-		if (FlxG.mouse.justPressed)
+		// 指针点击处理（鼠标 / 触摸统一）
+		//
+		// 旧写法只认 FlxG.mouse，并且靠「鼠标悬停」先把 mouseOverOption 算出来再点 ——
+		// 移动端没有悬停这一步，触摸按下时 mouseOverOption 还是 -1，于是点选项完全没反应。
+		// 现在按下那一刻直接用指针坐标命中，鼠标与触摸两条路都通。
+		if (TouchUtil.pointerJustPressed(touchPad))
 		{
-			updateMouseInteraction();
-			
+			var hitOption:Int = pointerOverOption();
+			mouseOverOption = hitOption;
+
 			// 先检查是否点击了复选框（复选框不需要偏移）
 			var checkboxClicked:Bool = false;
 			for (checkbox in checkboxGroup)
 			{
 				if (checkbox != null && checkbox.exists && checkbox.visible)
 				{
-					if (FlxG.mouse.overlaps(checkbox))
+					if (TouchUtil.pointerOverlaps(checkbox, touchPad))
 					{
 						checkboxClicked = true;
 						if (checkbox.ID != curSelected)
@@ -207,16 +223,16 @@ class BaseOptionsMenu extends MusicBeatSubstate
 					}
 				}
 			}
-			
+
 			// 如果没有点击复选框，检查选项文本（应用偏移量）
 			if (!checkboxClicked && (optionScroller == null || !optionScroller.isDragging))
 			{
-				if (mouseOverOption != -1 && mouseOverOption != curSelected)
+				if (hitOption != -1 && hitOption != curSelected)
 				{
-					// 先选择悬停的选项
-					changeSelection(mouseOverOption - curSelected);
+					// 先选中点到的选项
+					changeSelection(hitOption - curSelected);
 				}
-				else if (mouseOverOption == curSelected)
+				else if (hitOption == curSelected)
 				{
 					// 点击当前选中项，执行操作
 					handleOptionAction();
@@ -253,7 +269,10 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		if(nextAccept <= 0)
 		{
 			// 键盘/手柄操作（将elapsed传进去）
-			if (!FlxG.mouse.justPressed)
+			// 门控必须是「指针按下」而不是「鼠标按下」：触摸方向键 / A 键时 FlxG.mouse 也可能同帧按下，
+			// 用 FlxG.mouse 会把这些输入整帧吃掉 —— 手机上点方向键就调不了数值。
+			// pointerJustPressed 已经把触摸板按钮上的那部分排除掉了，所以按方向键时会照常进这里。
+			if (!TouchUtil.pointerJustPressed(touchPad))
 			{
 				handleKeyboardInput(elapsed);
 			}
@@ -329,6 +348,31 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		}
 	}
 
+	/**
+	 * 指针（鼠标 / 触摸）当前落在第几个选项上，-1 = 没落在任何选项上。
+	 *
+	 * 和 updateMouseInteraction 的区别：那边是「悬停」（鼠标未按下时也要高亮），
+	 * 这里只服务于点击，所以用 pointerOverlaps（含触摸按下帧），触摸也能算出来。
+	 * textHitboxOffset 的偏移保持和旧鼠标逻辑一致，否则点击位置会整行偏上去。
+	 */
+	function pointerOverOption():Int
+	{
+		for (i in 0...grpOptions.length)
+		{
+			var item:Alphabet = grpOptions.members[i];
+			if (item == null || !item.exists || !item.visible) continue;
+
+			var originalY:Float = item.y;
+			item.y += textHitboxOffset;
+			var hits:Bool = TouchUtil.pointerOverlaps(item, touchPad);
+			item.y = originalY;
+
+			if (hits) return i;
+		}
+
+		return -1;
+	}
+
 	function setupOptionScroller():Void
 	{
 		if (optionsArray == null || optionsArray.length <= 1) return;
@@ -341,6 +385,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 		optionScroller.dragSensitivity = 1.6;
 		optionScroller.deceleration = 0.94;
 		optionScroller.mouseWheelSensitivity = -200.0;
+		// 移动端没有滚轮、FlxG.mouse 也未必跟手指，不打开触摸拖拽列表就完全滑不动
+		optionScroller.enableTouch = true;
 		add(optionScroller);
 
 		optionScrollPos = curSelected * optionScrollSpacing;
@@ -506,7 +552,8 @@ class BaseOptionsMenu extends MusicBeatSubstate
 
 	function bindingKeyUpdate(elapsed:Float)
 	{
-		if(FlxG.keys.pressed.ESCAPE || FlxG.gamepads.anyPressed(B))
+		// controls.pressed('back') 会把触摸板 B 也算进来 —— 手机上没 Esc，长按 B 才是取消键路
+		if(FlxG.keys.pressed.ESCAPE || controls.pressed('back') || FlxG.gamepads.anyPressed(B))
 		{
 			holdingEsc += elapsed;
 			if(holdingEsc > 0.5)

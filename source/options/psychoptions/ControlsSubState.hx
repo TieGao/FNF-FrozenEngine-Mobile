@@ -122,7 +122,11 @@ class ControlsSubState extends MusicBeatSubstate
 
 		createTexts();
 		
+		// 只给手机用户一个「返回」按钮：绑定位本来就要键盘/手柄，手机上不提供绑定能力。
 		addTouchPad('NONE', 'B');
+		// 父界面（KE 菜单 / 新版设置页）可能给默认相机加过 zoom / scroll，
+		// 不把触摸板挂到自己的相机上，B 会跟着默认相机跑出屏幕。
+		addTouchPadCamera();
 		FlxG.mouse.visible = true;
 	}
 

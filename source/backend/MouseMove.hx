@@ -1,6 +1,7 @@
 package backend;
 
 import flixel.FlxBasic;
+import flixel.input.touch.FlxTouch;
 import options.objects.OptionInput;
 
 class MouseMove extends FlxBasic
@@ -44,7 +45,18 @@ class MouseMove extends FlxBasic
     ////////////////////////////////////////////////////////////////////////////////////////////////
 
     public var infScroll:Bool = false; //是否为无限滚动
-    
+
+    /**
+     * 是否接管触摸拖拽。
+     *
+     * 默认 false，保持旧行为（只看 FlxG.mouse）：这个控制器被 Freeplay / 设置页等多处复用，
+     * 不能默认把触摸也算进来。移动端没有鼠标事件（或 FlxG.mouse 不跟随手指）时列表就拖不动，
+     * 这些宿主显式打开即可。
+     */
+    public var enableTouch:Bool = false;
+    /** 正在跟踪的触摸 id（-1 = 没在跟踪）。只认第一根按下的手指，二指不会互相抢。 */
+    private var _touchID:Int = -1;
+
     public var isDragging:Bool = false;
     private var lastMouseY:Float = 0;
     public var velocity:Float = 0; //检测的时候需要它
@@ -104,11 +116,59 @@ class MouseMove extends FlxBasic
     var mx:Float = mouseX();
     var my:Float = mouseY();
 
+    // 指针状态默认取自鼠标；enableTouch 且真有手指按下时改由那根手指接管。
+    // 只在触摸真的出现时抢，纯鼠标机器上 FlxG.touches.list 恒空，行为与旧版一模一样。
+    var pointerDown:Bool = mouse.pressed;
+    var pointerJustDown:Bool = mouse.justPressed;
+    var pointerJustUp:Bool = mouse.justReleased;
+
+    #if FLX_POINTER_INPUT
+    if (enableTouch)
+    {
+        if (_touchID != -1)
+        {
+            var tracked:FlxTouch = touchByID(_touchID);
+            if (tracked != null && (tracked.pressed || tracked.justReleased))
+            {
+                mx = tracked.x;
+                my = tracked.y;
+                pointerDown = true;
+                pointerJustDown = false;
+                pointerJustUp = tracked.justReleased;
+            }
+            else
+            {
+                // 手指被系统吞掉（来电 / 手势拦截）也要当抬起，否则拖拽会卡住
+                _touchID = -1;
+                pointerDown = false;
+                pointerJustDown = false;
+                pointerJustUp = true;
+            }
+        }
+        else
+        {
+            for (touch in FlxG.touches.list)
+            {
+                if (touch != null && touch.justPressed)
+                {
+                    _touchID = touch.touchPointID;
+                    mx = touch.x;
+                    my = touch.y;
+                    pointerDown = true;
+                    pointerJustDown = true;
+                    break;
+                }
+            }
+        }
+    }
+    #end
+
     var checkInput:Bool = true;
 
     if (!(mx > mouseLimit[0][0] && mx < mouseLimit[0][1] && my > mouseLimit[1][0] && my < mouseLimit[1][1])) {
         endDrag();
         _dragPending = false;
+        _touchID = -1;
         checkInput = false;
     }
     
@@ -118,15 +178,15 @@ class MouseMove extends FlxBasic
         var captured:Bool = OptionInput.isPointerCaptured();
         if (captured) _dragPending = false;
 
-        // 鼠标按下
-        if (mouse.justPressed && !captured) {
+        // 指针按下
+        if (pointerJustDown && !captured) {
             _dragPending = true;
             _dragPendingTick = FlxG.game.ticks;
             _dragPendingY = my;
             lastMouseY = my;
         }
 
-        if (_dragPending && mouse.pressed && !captured) {
+        if (_dragPending && pointerDown && !captured) {
             var heldMs = FlxG.game.ticks - _dragPendingTick;
             var moved = Math.abs(my - _dragPendingY);
             if (heldMs >= dragStartDelayMs || moved >= dragStartDistance) {
@@ -145,18 +205,22 @@ class MouseMove extends FlxBasic
         }
         
         // 拖动中更新位置
-        if (isDragging && mouse.pressed) {
+        if (isDragging && pointerDown) {
             updateDrag(my);
         }
 
-        // 鼠标释放时停止拖动
-        if (mouse.justReleased) {
+        // 指针释放时停止拖动
+        if (pointerJustUp) {
             if (_dragPending) _dragPending = false;
             endDrag();
+            _touchID = -1;
         }
     } else {
         lastMouseY = my;
         _dragPending = false;
+        // 输入被让给别人（触摸板按着 / 指针区域外）时丢掉触摸跟踪，
+        // 免得一会儿恢复更新时用上一根手指的旧坐标继续拖。
+        _touchID = -1;
     }
 
     // ========== 原 drawUpdate 的逻辑合并到这里 ==========
@@ -301,9 +365,20 @@ private function startDrag(startY:Float) {
         _pendingDragDelta = 0;
         velocity = 0;
         velocityArray = [];
+        _touchID = -1;
         lastMouseY = mouseY();
         velocLastMouseY = lastMouseY;
         _lastUpdateTime = FlxG.game.ticks;
+    }
+
+    /** 按 touchPointID 找当前这根手指（FlxTouches 没有 by-id 接口）。 */
+    private function touchByID(id:Int):FlxTouch
+    {
+        for (touch in FlxG.touches.list)
+            if (touch != null && touch.touchPointID == id)
+                return touch;
+
+        return null;
     }
 
     var isPositive:Bool = true; //正数检测

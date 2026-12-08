@@ -78,6 +78,11 @@ class PsychOptionsState extends MusicBeatState
 		changeSelection();
 		ClientPrefs.saveSettings();
 
+		// 原生设置菜单的触摸板：Psych Mobile 的基础逻辑，双端都放（桌面也一样）。
+		// A/B 会自动并进 Controls.justPressed('accept' / 'back')（见 ClientPrefs.mobileBinds），
+		// 上下也会并进 UI_UP_P / UI_DOWN_P，所以下面的键盘逻辑不用再单独判触摸。
+		addTouchPad('UP_DOWN', 'A_B');
+
 		super.create();
 	}
 
@@ -125,8 +130,30 @@ class PsychOptionsState extends MusicBeatState
             FlxG.sound.music.volume = 0;
         }
         else MusicBeatState.switchState(new MainMenuState());
+        return;
     }
     else if (controls.ACCEPT) openSelectedSubstate(options[curSelected]);
+    
+    // 指针点击（鼠标 / 触摸）：点哪个直接进哪个
+    //
+    // 旧实现只认 FlxG.mouse 且整段裹在 #if !mobile 里 —— 安卓上点选项毫无反应。
+    // pointerJustPressed / pointerOverlaps 同时查鼠标与触摸，并排除触摸板按钮
+    // 占用的那部分（否则按上下键会顺手把指针下面那一项也点开）。
+    if (TouchUtil.pointerJustPressed(touchPad))
+    {
+        for (i in 0...grpOptions.length)
+        {
+            var optionText = grpOptions.members[i];
+            if (optionText == null) continue;
+
+            if (TouchUtil.pointerOverlaps(optionText, touchPad))
+            {
+                FlxG.sound.play(Paths.sound('confirmMenu'));
+                openSelectedSubstate(options[i]);
+                break;
+            }
+        }
+    }
     
     // 鼠标支持
     #if !mobile
@@ -140,27 +167,6 @@ class PsychOptionsState extends MusicBeatState
         else if (FlxG.mouse.wheel < 0)
         {
             changeSelection(1);
-        }
-    }
-    
-    // 鼠标点击选项 - 直接打开菜单
-    if (FlxG.mouse.justPressed)
-    {
-        var mousePos = FlxG.mouse.getViewPosition();
-        
-        for (i in 0...grpOptions.length)
-        {
-            var optionText = grpOptions.members[i];
-            if (optionText == null) continue;
-            
-            // 检查鼠标是否悬停在选项上
-            if (FlxG.mouse.overlaps(optionText))
-            {
-                // 直接打开对应的子菜单
-                FlxG.sound.play(Paths.sound('confirmMenu'));
-                openSelectedSubstate(options[i]);
-                break;
-            }
         }
     }
     
