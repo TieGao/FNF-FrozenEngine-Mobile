@@ -98,6 +98,16 @@ class AdvancedData
             MusicBeatState.switchState(new states.BootDataState());
         };
         sub.add(importData);
+
+        // 在线下载资源包：进数据界面后直接弹下载列表（清单 / 断点续传见 PackDownloadSubState）
+        var downloadPacks = new Option('Download Content Packs', 'Download content packs straight into the data root', '', ACTION);
+        downloadPacks.actionLabel = 'Open';
+        downloadPacks.action = function() {
+            states.BootDataState.onExit = null;
+            states.BootDataState.openDownloadOnReady = true;
+            MusicBeatState.switchState(new states.BootDataState());
+        };
+        sub.add(downloadPacks);
         #end
 
         return cat;

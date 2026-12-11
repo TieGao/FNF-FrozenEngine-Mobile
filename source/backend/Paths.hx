@@ -1659,6 +1659,22 @@ class Paths
 	}
 	/** Content 体系根目录，与 mods/ 同级。三类内容（VanillaSongs / CustomCharts / NMVMODS）都在这里。 */
 	public static final CONTENT_ROOT:String = 'content';
+
+	/**
+	 * 在线下载资源包的落点（`*.zip` / `*.part`）。
+	 * 与 content/ 同级但不进扫描范围：下载中的半成品绝不会被当成内容包读。
+	 * 返回绝对路径（带尾斜杠）—— Android 上 FileInput 只认绝对路径。
+	 */
+	public static function getDownloadCacheDir():String
+	{
+		var dir:String = #if android StorageUtil.getExternalStorageDirectory()
+			+ 'downloads/' #elseif ios
+			lime.system.System.documentsDirectory + '/downloads/' #else
+			Sys.getCwd() + 'downloads/' #end;
+		if (dir.length > 0 && dir.charAt(dir.length - 1) != '/')
+			dir += '/';
+		return dir;
+	}
 	/** content 下「自定义谱面」这一大类的目录名。 */
 	public static final CUSTOM_CHART_GROUP:String = 'CustomCharts';
 	/** 自定义谱面根目录，位于 Content 体系下。 */

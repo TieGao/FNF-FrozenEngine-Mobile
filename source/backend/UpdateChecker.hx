@@ -49,14 +49,14 @@ class UpdateChecker
 
 	static inline var VERSION_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine-Mobile/main/gitVersion.txt';
 	static inline var VERSION_URL_BETA:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine-Mobile/main/gitBeta.txt';
-	static inline var MANIFEST_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine-Mobile/main/update.json';
+	public static inline var MANIFEST_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine-Mobile/main/update.json';
 	static inline var MANIFEST_URL_BETA:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine-Mobile/main/update-beta.json';
 	#else
 	public static inline var RELEASES_URL:String = 'https://github.com/TieGao/FNF-FrozenEngine/releases';
 
 	static inline var VERSION_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine/main/gitVersion.txt';
 	static inline var VERSION_URL_BETA:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine/main/gitBeta.txt';
-	static inline var MANIFEST_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine/main/update.json';
+	public static inline var MANIFEST_URL:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine/main/update.json';
 	static inline var MANIFEST_URL_BETA:String = 'https://raw.githubusercontent.com/TieGao/FNF-FrozenEngine/main/update-beta.json';
 	#end
 

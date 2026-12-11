@@ -1698,3 +1698,38 @@ description_control_during_animation: "入场动画播放时也允许操作暂�
 // 模组 / 内容包菜单补键
 // ============================================
 content_engine_mismatch: "！此内容包需要引擎 v{1} 或更高版本，当前为 v{2}。请更新游戏，或改用与引擎匹配的版本。"
+
+// ============================================
+// 在线下载资源包
+// ============================================
+pack.dl.title: "下载资源包"
+pack.dl.loading: "正在读取资源包列表…"
+pack.dl.hint: "点选一个资源包开始下载，装进数据根；已有文件会被覆盖，断网后可从断点续传。"
+pack.dl.close: "关闭"
+pack.dl.installed.none: "未安装"
+pack.dl.installed.old: "已装 v{1} → 线上 v{2}"
+pack.dl.installed.same: "已装 v{1}"
+pack.dl.action.install: "下载"
+pack.dl.action.update: "更新"
+pack.dl.action.reinstall: "重新下载"
+pack.dl.starting: "正在下载 {1}…"
+pack.dl.progress: "正在下载 {1}：{2}%（{3} MB）"
+pack.dl.progress.nosize: "正在下载 {1}：{2} MB"
+pack.dl.cancelled: "已取消下载，再点一次可以接着下。"
+pack.dl.more: "只列出前 {1} 个资源包。"
+pack.dl.err.title: "下载失败"
+pack.dl.err.nourl: "清单里这个包没有下载地址。"
+pack.dl.err.net: "网络错误"
+pack.dl.err.security: "连接被拒绝"
+pack.dl.err.request: "请求失败"
+pack.dl.err.timeout: "连接超时"
+pack.dl.err.empty: "收到空数据"
+pack.dl.err.norange: "服务器不支持分段下载"
+pack.dl.err.write: "写入本地文件失败"
+pack.dl.err.rename: "下载文件收尾失败：{1}"
+pack.dl.err.unsupported: "这个平台不支持在线下载。"
+pack.dl.err.manifest: "读不到资源包清单。"
+pack.dl.err.empty_list: "清单里没有可下载的资源包。"
+setting_download_content_packs: "下载资源包"
+description_download_content_packs: "打开在线资源包列表，直接把原版数据 / 内容包下载到数据根（支持断点续传）"
+data.boot.btn.download: "下载资源包"

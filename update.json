@@ -8,11 +8,17 @@
 			"en": "0.6.15\n\n## New\n- MIDI imports now open a live panel in the chart editor for track, mapping and key-count editing with instant preview.\n- Song audio can now be streamed.\n- [Mobile] Chart editor touch editing: drag notes, adjust sustains and draw sustains by swiping.\n\n## Changed\n- The chart editor help panel now auto-fits small screens.\n- Chart editor: G now cycles category tabs instead of resetting playback rate.\n- Chart editor performance greatly improved for charts with tens of thousands of notes.\n\n## Fixed\n- Fixed difficulty names rendering as tofu when the in-game font does not follow the language.\n- Fixed KE-style sustains disappearing before being hit.\n- Fixed the chart editor losing its vocals after a F12 playtest."
 		}
 	},
+	"base": {
+		"name": "Base game data",
+		"version": "1.0.0",
+		"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-base.zip"
+	},
 	"packs": [
 		{
 			"path": "VanillaSongs/Erect",
 			"name": "Erect",
 			"version": "1.0.0",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-Erect.zip",
 			"url": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases",
 			"notes": {
 				"zh-CN": "Erect 1.1.0\n\n## 修复\n- 补齐了缺失的 Event\n- 修了部分谱面判定与音轨对不上的问题",
@@ -23,6 +29,7 @@
 			"path": "VanillaSongs/PicoMix",
 			"name": "PicoMix",
 			"version": "1.0.0",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-PicoMix.zip",
 			"url": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases",
 			"notes": {
 				"zh-CN": "PicoMix 1.1.0\n\n## 修复\n- 补齐了滚木角色文件\n\n## 改动\n- 优化了场景与表现",
@@ -33,6 +40,7 @@
 			"path": "VanillaSongs/BFMix",
 			"name": "BFMix",
 			"version": "1.0.0",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-BFMix.zip",
 			"notes": {
 				"zh-CN": "BFMix 1.0.0",
 				"en": "BFMix 1.0.0"
@@ -42,6 +50,7 @@
 			"path": "VanillaSongs/Collab",
 			"name": "Collab",
 			"version": "1.0.0",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-Collab.zip",
 			"notes": {
 				"zh-CN": "Collab 1.0.0",
 				"en": "Collab 1.0.0"

@@ -7,12 +7,20 @@
 
 ### 中文
 
+#### 新功能
+
+- 新增「下载资源包」：在数据界面 / 高级设置里直接列出可下载的原版数据与内容包，显示已装与线上版本，支持断点续传，下载完自动解压进数据根。
+
 #### 修复
 
 - 修复 Android CI 在 Intel runner 上因找不到 Java 17 路径而失败的问题。
 - 修复 Linux ARM64 链接 x86_64 版 LuaJIT 静态库导致的编译失败，新增 Linux ARM64 专修构建。
 
 ### English
+
+#### Added
+
+- Added in-game content pack downloads: the data screen and advanced settings list the base data and content packs with installed/online versions, resume-aware downloading and automatic unpacking into the data root.
 
 #### Fixed
 

@@ -96,6 +96,15 @@ class BootDataState extends MusicBeatState
 	/** 导入/返回后的去向；null = 回主菜单。Advanced 入口设为回 KEOptionsMenu。 */
 	public static var onExit:Void->Void = null;
 
+	/**
+	 * 外部给一个已经落盘的压缩包，直接进解压流程（在线下载资源包用）。
+	 * 置了就在就绪/缺失页自动开跑，跳过一次文件选择。
+	 */
+	public static var initialZipPath:String = null;
+
+	/** 进界面后立刻弹出下载列表（设置 → Advanced →「下载资源包」这个入口用）。 */
+	public static var openDownloadOnReady:Bool = false;
+
 	var phase:BootPhase = CheckWork;
 
 	// ---- UI ----
@@ -106,6 +115,8 @@ class BootDataState extends MusicBeatState
 	var statusText:FlxText;
 	var btnSprites:Array<FlxSprite> = [];
 	var btnTexts:Array<FlxText> = [];
+	/** 与 btnSprites 同下标：点中哪个就跑哪段，别再靠下标 switch（多一个按钮就全错位） */
+	var btnActions:Array<Void->Void> = [];
 
 	// ---- 工作队列（迁移 job + 内嵌补拷 job）----
 	var jobQueue:Array<{src:String, dst:String, fromEmbedded:Bool}> = [];
@@ -165,6 +176,20 @@ class BootDataState extends MusicBeatState
 	override function update(elapsed:Float)
 	{
 		super.update(elapsed);
+
+		if (openDownloadOnReady && (phase == Ready || phase == Missing))
+		{
+			openDownloadOnReady = false;
+			openPackDownload();
+		}
+
+		// 外部投喂的压缩包（在线下载完 → 切到这里）：等到静止相位再开跑，别打断迁移/补拷
+		if (initialZipPath != null && (phase == Ready || phase == Missing))
+		{
+			pendingZipPath = initialZipPath;
+			initialZipPath = null;
+			phase = PickingZip;
+		}
 
 		switch (phase)
 		{
@@ -1926,7 +1951,7 @@ class BootDataState extends MusicBeatState
 		return t;
 	}
 
-	function addBtn(label:String, y:Float):Void
+	function addBtn(label:String, y:Float, action:Void->Void):Void
 	{
 		var w:Int = 620;
 		var x:Float = (FlxG.width - w) / 2;
@@ -1937,6 +1962,7 @@ class BootDataState extends MusicBeatState
 		add(txt);
 		btnSprites.push(spr);
 		btnTexts.push(txt);
+		btnActions.push(action);
 	}
 
 	function clearAllButtons():Void
@@ -1947,6 +1973,7 @@ class BootDataState extends MusicBeatState
 			remove(t);
 		btnSprites = [];
 		btnTexts = [];
+		btnActions = [];
 	}
 
 	function showProgressUI():Void
@@ -1971,8 +1998,9 @@ class BootDataState extends MusicBeatState
 		infoText.text = Language.getPhrase('data.boot.ready.body', 'Base game data and content packs are available.\nYou can import more content or mod packs anytime.');
 		progressBar.visible = false;
 		statusText.visible = false;
-		addBtn(Language.getPhrase('data.boot.btn.importmore', 'Import more data / mod packs'), FlxG.height - 310);
-		addBtn(Language.getPhrase('data.boot.btn.back', 'Back'), FlxG.height - 190);
+		addBtn(Language.getPhrase('data.boot.btn.importmore', 'Import more data / mod packs'), FlxG.height - 360, showMissingUI);
+		addBtn(Language.getPhrase('data.boot.btn.download', 'Download content packs'), FlxG.height - 240, openPackDownload);
+		addBtn(Language.getPhrase('data.boot.btn.back', 'Back'), FlxG.height - 120, exitBootData);
 	}
 
 	function showMissingUI():Void
@@ -1988,9 +2016,10 @@ class BootDataState extends MusicBeatState
 			'Import from here:\n• FE data pack (base game + content)\n• Content packs & mod zips (folder-wrapped OK)\nOr extract the pack to the data root above with a file manager.');
 
 		clearAllButtons();
-		addBtn(Language.getPhrase('data.boot.btn.import', 'Import data / mod pack zip'), FlxG.height - 320);
-		addBtn(Language.getPhrase('data.boot.btn.ignore', 'Ignore and don\'t ask again'), FlxG.height - 200);
-		addBtn(Language.getPhrase('data.boot.btn.back', 'Back'), FlxG.height - 90);
+		addBtn(Language.getPhrase('data.boot.btn.import', 'Import data / mod pack zip'), FlxG.height - 448, startZipImport);
+		addBtn(Language.getPhrase('data.boot.btn.download', 'Download content packs'), FlxG.height - 336, openPackDownload);
+		addBtn(Language.getPhrase('data.boot.btn.ignore', 'Ignore and don\'t ask again'), FlxG.height - 224, ignoreDataNotice);
+		addBtn(Language.getPhrase('data.boot.btn.back', 'Back'), FlxG.height - 112, exitBootData);
 	}
 
 	function handleButtons():Void
@@ -2003,33 +2032,30 @@ class BootDataState extends MusicBeatState
 				|| (FlxG.mouse.justPressed && FlxG.mouse.overlaps(btnSprites[i]));
 			if (pressed)
 			{
-				if (phase == Ready)
-				{
-					// 就绪页：0=继续导入（回导入界面） 1=返回
-					if (i == 0)
-						showMissingUI();
-					else
-						exitBootData();
-					return;
-				}
-				switch (i)
-				{
-					case 0:
-						startZipImport();
-					case 1:
-						// 忽略并不再提示：主菜单的缺失 MessageBox 从此不再弹
-						if (FlxG.save.data != null)
-						{
-							FlxG.save.data.dataNoticeIgnored = true;
-							FlxG.save.flush();
-						}
-						exitBootData();
-					default:
-						exitBootData();
-				}
+				if (i < btnActions.length && btnActions[i] != null)
+					btnActions[i]();
 				return;
 			}
 		}
+	}
+
+	/** 「忽略并不再提示」：主菜单的缺失 MessageBox 从此不再弹。 */
+	function ignoreDataNotice():Void
+	{
+		if (FlxG.save.data != null)
+		{
+			FlxG.save.data.dataNoticeIgnored = true;
+			FlxG.save.flush();
+		}
+		exitBootData();
+	}
+
+	/** 在线下载资源包（清单 / 下载 / 断点续传见 PackDownloadSubState）。 */
+	function openPackDownload():Void
+	{
+		#if mobile
+		openSubState(new mobile.substates.PackDownloadSubState());
+		#end
 	}
 
 	function exitBootData():Void
