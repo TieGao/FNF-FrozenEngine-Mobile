@@ -32,7 +32,9 @@ import sys.io.FileOutput;
 class HttpFile
 {
 	public static inline var CHUNK:Int = 4 * 1024 * 1024;
-	static inline var RETRIES:Int = 3;
+	// 5 次、退避 2.5s 起：GitHub release 的冷对象会先回 504（CDN 去后端拉取超时），
+	// 隔几秒重试就变 206 —— 3 次 1.2s 的节奏等不到它暖起来。
+	static inline var RETRIES:Int = 5;
 	static inline var CHUNK_TIMEOUT:Float = 90;
 
 	/** 远端总字节数；0 = 清单没给，按短读结束。 */
@@ -279,7 +281,7 @@ class HttpFile
 		if (attempt <= RETRIES)
 		{
 			timer = new FlxTimer();
-			timer.start(1.2 * attempt, function(_) requestChunk());
+			timer.start(2.5 * attempt, function(_) requestChunk());
 			return;
 		}
 

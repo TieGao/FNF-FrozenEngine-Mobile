@@ -18,7 +18,7 @@
 			"path": "VanillaSongs/Erect",
 			"name": "Erect",
 			"version": "1.0.0",
-			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-Erect.zip",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-Erect-extra.zip",
 			"url": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases",
 			"notes": {
 				"zh-CN": "Erect 1.1.0\n\n## 修复\n- 补齐了缺失的 Event\n- 修了部分谱面判定与音轨对不上的问题",
@@ -29,7 +29,7 @@
 			"path": "VanillaSongs/PicoMix",
 			"name": "PicoMix",
 			"version": "1.0.0",
-			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-PicoMix.zip",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-PicoMix-extra.zip",
 			"url": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases",
 			"notes": {
 				"zh-CN": "PicoMix 1.1.0\n\n## 修复\n- 补齐了滚木角色文件\n\n## 改动\n- 优化了场景与表现",
@@ -40,7 +40,7 @@
 			"path": "VanillaSongs/BFMix",
 			"name": "BFMix",
 			"version": "1.0.0",
-			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-BFMix.zip",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-BFMix-extra.zip",
 			"notes": {
 				"zh-CN": "BFMix 1.0.0",
 				"en": "BFMix 1.0.0"
@@ -50,7 +50,7 @@
 			"path": "VanillaSongs/Collab",
 			"name": "Collab",
 			"version": "1.0.0",
-			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-mobile-content-Collab.zip",
+			"download": "https://github.com/TieGao/FNF-FrozenEngine-Mobile/releases/latest/download/FrozenEngine-Collab-extra.zip",
 			"notes": {
 				"zh-CN": "Collab 1.0.0",
 				"en": "Collab 1.0.0"
