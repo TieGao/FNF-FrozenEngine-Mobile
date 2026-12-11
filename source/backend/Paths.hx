@@ -1669,7 +1669,7 @@ class Paths
 	{
 		var dir:String = #if android StorageUtil.getExternalStorageDirectory()
 			+ 'downloads/' #elseif ios
-			lime.system.System.documentsDirectory + '/downloads/' #else
+			haxe.io.Path.addTrailingSlash(lime.system.System.documentsDirectory) + 'FrozenEngine/downloads/' #else
 			Sys.getCwd() + 'downloads/' #end;
 		if (dir.length > 0 && dir.charAt(dir.length - 1) != '/')
 			dir += '/';
