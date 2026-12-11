@@ -698,7 +698,7 @@ class KEOption implements options.objects.backend.IStringValueSource
 	private function applyImmediateChanges()
 	{
 		switch(variable) {
-		case "framerate", "updaterate", "unlimitedFPS", "fpsRework", "devideDrawAndUpdate":
+		case "framerate", "updaterate", "unlimitedFPS", "fpsRework", "devideDrawAndUpdate", "vsync":
 			// 所有帧率相关开关统一走 lime 帧调度入口（unlimitedFPS = FrameProfile.UNCAPPED）
 			ClientPrefs.applyFrameTiming();
 		case "showFPS":

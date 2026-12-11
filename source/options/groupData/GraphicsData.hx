@@ -50,6 +50,7 @@ class GraphicsData
 
         sub.add(new Option('Low Quality', 'Reduce graphics for performance', 'lowQuality', BOOL));
         sub.add(new Option('Anti-Aliasing', 'Smoother visuals', 'antialiasing', BOOL));
+        sub.add(new Option('Legacy BF Sprites', 'Draw Boyfriend with the old sparrow sheet instead of the V-Slice atlas. Turn on if a mod expects the old BF art', 'legacyBF', BOOL));
 
         #if !mobile
         var dpiOpt = new Option('DPI Scale', 'Scale the game based on your screen\'s DPI', 'useDpiSettings', BOOL);
@@ -87,6 +88,12 @@ class GraphicsData
 
             sub.add(new Option('Unlimited FPS', 'Remove framerate cap (also for update rate)', 'unlimitedFPS', BOOL));
         }
+
+        // 垂直同步：运行时走 lime 的 Application.vsyncMode（OpenGL 下就是 SDL_GL_SetSwapInterval，当场生效）。
+        // 放在 maxFps 判断外——60Hz 设备也要能开，否则「无限帧率 + 关垂直同步」这条链就断了。
+        var vsyncOpt = new Option('VSync', 'Sync frame presentation to the display refresh rate to remove tearing. Ignored while Unlimited FPS is on', 'vsync', BOOL);
+        vsyncOpt.onChange = function() ClientPrefs.applyFrameTiming();
+        sub.add(vsyncOpt);
         sub.add(new Option('FPS Rework', 'Make ur game more smooth', 'fpsRework', BOOL));
 
         // 闲置节能（FPS 减速器）：无输入一段时间后压低帧率省电（backend.IdleFPSManager）

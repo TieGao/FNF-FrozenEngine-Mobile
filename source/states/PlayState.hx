@@ -22,8 +22,10 @@ import cutscenes.PixelDialogueBox;
 
 import states.StoryMenuState;
 import states.OldFreeplayState;
+#if sys
 import states.editors.ChartingState;
 import states.editors.CharacterEditorState;
+#end
 
 import substates.NewPauseSubState;
 import substates.PauseSubState;
@@ -855,7 +857,10 @@ class PlayState extends MusicBeatState
 		}
 
 		if(dad.curCharacter.startsWith('gf')) {
-			dad.setPosition(GF_X, GF_Y);
+			// 教程：GF 当对手。这里必须带上角色自身的 positionArray ——
+			// 上一处 setPosition 已经把 startCharacterPos 加过的偏移清掉了
+			// （sparrow 版 gf 的 position 是 [0,0] 所以看不出问题，atlas 版是 [149,307]，清掉就整个高 307px 飞到天上）
+			dad.setPosition(GF_X + dad.positionArray[0], GF_Y + dad.positionArray[1]);
 			if(gf != null)
 				gf.visible = false;
 		}
@@ -2671,10 +2676,12 @@ public function reloadCounterColors()
 
 		if(!endingSong && !inCutscene && allowDebugKeys)
 		{
+			#if sys
 			if (controls.justPressed('debug_1'))
 				openChartEditor();
 			else if (controls.justPressed('debug_2'))
 				openCharacterEditor();
+			#end
 		}
 
 		if (healthBar.bounds.max != null && health > healthBar.bounds.max)
@@ -3620,11 +3627,13 @@ public function reloadCounterColors()
 			
 			playbackRate = 1;
 
+			#if sys
 			if (chartingMode)
 			{
 				openChartEditor();
 				return; 
 			}
+			#end
 
 			// ========== 保存回放数据（普通游戏模式） ==========
 			if (!loadRep && !inReplay && !practiceMode && !cpuControlled && ClientPrefs.data.saveReplays)

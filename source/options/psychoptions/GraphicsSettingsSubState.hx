@@ -11,7 +11,9 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		title = Language.getPhrase('graphics_menu', 'Graphics Settings');
 		rpcTitle = 'Graphics Settings Menu'; //for Discord Rich Presence
 
-		boyfriend = new Character(840, 170, 'bf', true);
+		// 抗锯齿预览固定用老 sparrow 版 BF：atlas 角色没有 width/frames，
+		// setGraphicSize / animation.onFinish 那套是给 sparrow 写的
+		boyfriend = new Character(840, 170, 'bf-legacy', true);
 		boyfriend.setGraphicSize(Std.int(boyfriend.width * 0.75));
 		boyfriend.updateHitbox();
 		boyfriend.dance();
@@ -32,6 +34,12 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 		option.onChange = onChangeAntiAliasing; //Changing onChange is only needed if you want to make a special interaction after it changes the value
 		addOption(option);
 		antialiasingOption = optionsArray.length-1;
+
+		var option:Option = new Option('Legacy BF Sprites',
+			'Draw Boyfriend with the old sparrow sheet instead of the V-Slice atlas.\nTurn on if a mod expects the old BF art.',
+			'legacyBF',
+			BOOL);
+		addOption(option);
 
 		var option:Option = new Option('Shaders', //Name
 			"If unchecked, disables shaders.\nIt's used for some visual effects, and also CPU intensive for weaker.", //Description
@@ -82,6 +90,13 @@ class GraphicsSettingsSubState extends BaseOptionsMenu
 				BOOL);
 			unlimitedOption.onChange = onChangeFramerate;
 			addOption(unlimitedOption);
+
+			var vsyncOption:Option = new Option('VSync',
+				"Sync frame presentation to the display refresh rate to remove tearing. Ignored while Unlimited FPS is on",
+				'vsync',
+				BOOL);
+			vsyncOption.onChange = onChangeFramerate;
+			addOption(vsyncOption);
 		}
 		#end
 
