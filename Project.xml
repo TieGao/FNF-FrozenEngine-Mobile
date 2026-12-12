@@ -158,7 +158,7 @@
 		<assets path='list.txt' rename='modsList.txt' />
 	</section>
 
-	<define name="CHECK_FOR_UPDATES" if="desktop"/>
+	<define name="CHECK_FOR_UPDATES"/>
 
 	<assets path='art/readme.txt' rename='do NOT readme.txt' unless="mobile" />
 

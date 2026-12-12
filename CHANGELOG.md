@@ -10,6 +10,7 @@
 #### 新功能
 
 - 新增「下载资源包」：在数据界面 / 高级设置里直接列出可下载的原版数据与内容包，显示已装与线上版本，支持断点续传，下载完自动解压进数据根。
+- [移动] 手机端启用游戏内更新检查：同步主版更新通道、公告面板「下次提醒我」与「立即检查」，Android / iOS 均可触发。
 
 #### 修复
 
@@ -21,6 +22,7 @@
 #### Added
 
 - Added in-game content pack downloads: the data screen and advanced settings list the base data and content packs with installed/online versions, resume-aware downloading and automatic unpacking into the data root.
+- [Mobile] Enabled in-game update checks on phones: synced update channels, the "Remind Me Later" announcement panel and manual check; works on Android and iOS.
 
 #### Fixed
 

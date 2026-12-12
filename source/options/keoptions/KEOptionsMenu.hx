@@ -1401,7 +1401,7 @@ class KEOptionsMenu extends MusicBeatState
 			"Configure hit error bar display",
 			[
 				KEOption.create("Hit Error Bar", "Show hit error bar", "hitErrorBarVisible", "bool"),
-				KEOption.create("Hit Error Bar Pointer Style", "Style of the hit error bar pointer", "pointerType", "string", ["triangle", "inverted", "thick_line"]),
+				KEOption.create("Hit Error Bar Pointer Style", "Style of the hit error bar pointer", "pointerType", "string", ["triangle", "inverted", "thick_line", "mini_triangle_below", "mini_triangle_above", "mini_angle_below", "mini_angle_above"]),
 				KEOption.create("Hit Bar Lines", "Number of lines on hit error bar", "hitBarLines", "int", 5, 0, 200, 1),
 				KEOption.create("Hit Bar Line Time", "Time (in seconds) each line represents", "hitBarLineTime", "float", 2.0, 0.1, 5.0, 0.1),
 				KEOption.create("Hit Error Bar Offset X", "Horizontal position of hit error bar", "hitErrorBarOffsetX", "int", 0, -500, 500, 1),
@@ -1631,7 +1631,9 @@ class KEOptionsMenu extends MusicBeatState
 
 	return [
 			KEOption.create("Check Updates", "Check for game updates", "checkForUpdates", "bool"),
-			KEOption.create("Beta Updates", "Change the channel to beta", "betaUpdates", "bool"),
+			KEOption.create("Update Channel", "major: any newer 0.x.0; minor: only the current 0.x; patch: only hotfix and coldfix; preview: major plus pre-release", "updateChannel", "string", ['major', 'minor', 'patch', 'preview']),
+			KEOption.create("Update Click Action", "What clicking the update notification does", "updateClickAction", "string", ['announcement', 'browser']),
+			KEOption.create("Check Now", "Run an update check immediately", "", "action"),
 			KEOption.create("Loading Screen", "Show loading screen", "loadingScreen", "bool"),
 			KEOption.create('Lua Text Antialiasing', "Enable antialiasing on lua texts", "luatextantialiasing", "bool"),
 			KEOption.create("Frequent GC", "Full GC + heap compact on every state transition: returns freed textures to the OS, may cause short hitches", "frequentGC", "bool"),
