@@ -25,15 +25,16 @@ class PhillyStreetsErect extends PhillyStreets
 	 * nene 专属微调（只有 girlfriend 名字以 nene 开头时才叠加，普通 gf 不吃）。
 	 *
 	 * nene 是**坐在 ABot 音箱上**的，所以音箱算是她的凳子：这里的位移会同步平移音箱
-	 * （见 applyCharacterOffsets 里 abot 那一段），不会出现「人上去了、凳子留在原地」。
-	 * 只想单独挪音箱，请改父类的 `PhillyStreets.ABOT_OFFSET`。
+	 * （见 applyCharacterOffsets 里 `placeABot()`），不会出现「人上去了、凳子留在原地」。
 	 *
 	 * 历史：2026-11-08 这里曾写死一句 `gf.y -= 200`，位置写在 abot 的位移之前、
 	 * 而 abot 只抄 GF_OFFSET，结果只有 nene 上移 200、音箱原地不动 ——
 	 * 两者相对距离从 Psych 原版的 350 被拉成 550，实机看着就是错位。
-	 * 现在把这段挪进 NENE_OFFSET 并由 abot 一并吃下，相对关系恢复 350。
+	 * 2026-12-13：nene.json 的 position 从 580 统一到 380（对齐 Pico Mix 的 V-Slice 舞台）。
+	 * 原版 weekend1 舞台（`phillyStreets` / `phillyBlazin`）把那 200 写回了自己的 stage json，
+	 * 本舞台的 json 本来就是按 380 量的（实机 805 / 音箱 775），所以这里保持 0。
 	 */
-	static var NENE_OFFSET:Array<Float> = [0, -200]; // 实机调过的 nene 高度（stage json 425 + json position 200 - 200）
+	static var NENE_OFFSET:Array<Float> = [0, 0];
 
 	/** 雾带配置：6 组 × 3 张，同组互相追尾、出屏后绕回队尾。 */
 	static var MIST_IMAGE:Array<String> = ['mistMid', 'mistMid', 'mistBack', 'mistMid', 'mistBack', 'mistMid'];
@@ -159,7 +160,6 @@ class PhillyStreetsErect extends PhillyStreets
 		paper.visible = false;
 		add(paper);
 	}
-
 	override function createPost():Void
 	{
 		super.createPost(); // 音箱堆 / nene 工具等
@@ -168,8 +168,8 @@ class PhillyStreetsErect extends PhillyStreets
 
 	/**
 	 * 把各套偏移套到对应对象上（角色已创建，createPost 里调用一次）。
-	 * nene 本体吃 GF_OFFSET + NENE_OFFSET；ABot 音箱吃 ABOT_OFFSET + NENE_OFFSET（凳子跟着人走）。
-	 * 想让音箱不跟 nene 走，就改 ABOT_OFFSET 把差值补回来。
+	 * nene 本体吃 GF_OFFSET + NENE_OFFSET；ABot 音箱在角色位移之后用 `placeABot()` 重算一次，
+	 * 纵向永远跟着 nene 本体走（凳子跟着人走）。
 	 */
 	function applyCharacterOffsets():Void
 	{
@@ -201,15 +201,9 @@ class PhillyStreetsErect extends PhillyStreets
 
 		if (abot != null)
 		{
-			// 基准是舞台落点 gfGroup（= stage json 的 girlfriend），不跟 nene 角色 json 的 position 走；
-			// 再叠 ABOT_OFFSET 做「音箱相对 nene 单独偏一点」的微调。
-			abot.x = gfGroup.x + PhillyStreets.ABOT_OFFSET[0];
-			abot.y = gfGroup.y + PhillyStreets.ABOT_OFFSET[1];
-			if (isNene) // 音箱是 nene 的凳子：人挪，凳子跟着挪
-			{
-				abot.x += NENE_OFFSET[0];
-				abot.y += NENE_OFFSET[1];
-			}
+			// 横跟舞台落点 gfGroup、纵跟 nene 本体（人挪凳挪）；NENE_OFFSET 已经在上面加进 gf.y，
+			// 这里重算一次就把音箱带过去了，不用再手动叠。
+			placeABot();
 		}
 	}
 

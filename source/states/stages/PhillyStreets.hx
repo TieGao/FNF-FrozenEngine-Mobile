@@ -47,16 +47,27 @@ class PhillyStreets extends BaseStage
 	var abot:ABotSpeaker;
 
 	/**
-	 * ABot 音箱相对 stage json 的 girlfriend 落点（`gfGroup`）的偏移，`[0, 550]` 就是 Psych 原版
-	 * `new ABotSpeaker(gfGroup.x, gfGroup.y + 550)` 的值。
-	 *
-	 * 这是音箱**自己的**旋钮，专门用来做「音箱相对 nene 再偏一点」的微调：
-	 * 基准是舞台落点 `gfGroup`，不吃 nene 角色 json 的 position；
-	 * 子类 `PhillyStreetsErect` 会再叠一层 nene 的座位补偿（`NENE_OFFSET`），
-	 * 让音箱跟着 nene 一起平移（nene 是坐在音箱上的）。
-	 * 实机若音箱整体偏高/偏低/偏左右，只改这两个数。
+	 * ABot 音箱相对舞台落点 `gfGroup` 的**横向**偏移（原版 0）。纵向不在这里配：
+	 * 音箱是 nene 的凳子，纵向永远跟着 nene 本体走（见 `ABotSpeaker.SEAT_DELTA_Y` / `placeABot()`），
+	 * 这样角色 json、舞台补偿、子类微调怎么改上下位置，人和音箱都不会拆开。
 	 */
-	public static var ABOT_OFFSET:Array<Float> = [0, 550];
+	public static var ABOT_X_OFFSET:Float = 0;
+
+	/**
+	 * nene 在座位上的**横向**微调（只对 nene 系角色生效，只动本人、不动音箱）。
+	 *
+	 * 换分尸图后图集内容中心在注册点左侧约 77px（`tools/atlas_content_bbox.py`：
+	 * Idle 内容盒 -269~115），和散图时代「内容居中」的口径不一样，实机就偏右；
+	 * 2026-12-13 实机核过：weekend1（darnell/lit-up/2hot）与 Darnell Erect 都往左 50px 才坐正。
+	 * 再需要挪就只改这一个数（负=左）。
+	 */
+	public static var NENE_SEAT_X:Float = -50;
+
+	/** 按「横跟舞台落点、纵跟 nene 本体」的规则摆正音箱（nene 位置定下来之后再调）。 */
+	function placeABot():Void
+	{
+		ABotSpeaker.placeUnderNene(abot, gfGroup, gf, ABOT_X_OFFSET);
+	}
 
 	/**
 	 * 舞台道具。erect 变体（`PhillyStreetsErect`）整体替换这一段 —— art 路径和坐标都不一样。
@@ -158,7 +169,8 @@ class PhillyStreets extends BaseStage
 		if (gfChar == null || gfChar.length < 1) gfChar = 'gf';
 		if (gfChar.toLowerCase().startsWith('nene'))
 		{
-			abot = new ABotSpeaker(gfGroup.x + ABOT_OFFSET[0], gfGroup.y + ABOT_OFFSET[1]);
+			// 位置留到 createPost 再摆：create() 在 PlayState 建角色之前就跑，那时 gf 还是 null
+			abot = new ABotSpeaker();
 			updateABotEye(true);
 			add(abot);
 		}
@@ -197,6 +209,16 @@ class PhillyStreets extends BaseStage
 	var noteTypes:Array<String> = [];
 	override function createPost()
 	{
+		// nene 的 200px 座位补偿已经进 stage json（`phillyStreets.json` 的 girlfriend y = 400），
+		// 不再在这里动角色 —— 以前只抬角色、音箱留在原地，「人坐在音箱上」就散了。
+		// 横向偏右（图集内容中心口径不同）在这里一次性挪正，音箱不吃这个值。
+		var gfChar:String = PlayState.SONG.gfVersion;
+		if (gf != null && gfChar != null && gfChar.toLowerCase().startsWith('nene'))
+			gf.x += NENE_SEAT_X;
+
+		// 角色此时已经建好，音箱按「跟 nene 本体」摆正（子类改完 nene 位置后会再摆一次）。
+		placeABot();
+
 		var unspawnNotes:Array<Note> = cast game.unspawnNotes;
 		for (note in unspawnNotes)
 		{
