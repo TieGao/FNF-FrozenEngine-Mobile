@@ -57,3 +57,6 @@ tools/convert_cne_chart.py
 # 构建日志（lime/hxcpp 输出，体积大且无版本意义）
 build-android.log
 *.build.log
+
+# 本地 Agent 指令（仅本机自己开发用，不入库）
+/AGENTS.md

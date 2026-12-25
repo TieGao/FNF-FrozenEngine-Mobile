@@ -4053,34 +4053,31 @@ public function reloadCounterColors()
 	}
 
 	/**
-	 * 判定弹窗画在哪台相机：'UI' = camHUD（固定屏幕），其余模式 = camGame（跟着镜头缩放 / 滚动）。
+	 * 判定弹窗是否使用自定义位置（BF / GF / Stage）。
+	 * 默认 'UI' 走 PE104 原始逻辑：comboGroup 保持 create 里设的 camHUD，位置用 screenCenter()。
 	 */
-	private function resolveJudgementPopupCamera():FlxCamera
+	private function hasCustomJudgementPopupPos():Bool
 	{
 		var mode:String = ClientPrefs.data.judgementPopupPos;
-		return (mode == 'BF' || mode == 'GF' || mode == 'Stage') ? camGame : camHUD;
+		return mode == 'BF' || mode == 'GF' || mode == 'Stage';
 	}
 
 	/**
-	 * 同步判定弹窗组（comboGroup）的相机与绘制层级。
-	 * 只在 create 里调用一次：判定弹窗归属哪台相机由设置项决定，游戏中不会变；
-	 * lua 改 camGame 的滚动位置时，挂在 camGame 上的 comboGroup 自然跟着走。
-	 * 精灵的 x / y 仍然在 popUpScore 里按判定实时计算，与这里无关。
-	 *
-	 * 画在 camGame 时必须把整组提到 state 成员末尾：comboGroup 是在角色之前 add 的，
-	 * 不挪就会被 BF / GF 以及舞台 createPost() 加的前景道具盖住。
-	 * camHUD 与 camGame 是两台独立相机、绘制互不影响，UI 模式下挪不挪观感一致，所以不挪。
+	 * 同步判定弹窗组（comboGroup）的相机与绘制层级，只在 create 里调用一次。
+	 * 默认 'UI' 不强制改镜头组（沿用 create 里设的 camHUD）；
+	 * BF / GF / Stage 才把整组切到 camGame 并提到 state 成员末尾：
+	 * comboGroup 是在角色之前 add 的，不挪会被 BF / GF 以及舞台 createPost() 加的前景道具盖住。
 	 */
 	private function syncJudgementPopupLayer():Void
 	{
 		if (comboGroup == null || camHUD == null || camGame == null) return;
-		var cam:FlxCamera = resolveJudgementPopupCamera();
+		if (!hasCustomJudgementPopupPos()) return;
 
 		var cams:Array<FlxCamera> = comboGroup.cameras;
 		// 目标相机变了才重设：FlxSpriteGroup.set_cameras 会逐个子元素传播（池里已 kill 的也一并同步）
-		if (cams == null || cams.length != 1 || cams[0] != cam) comboGroup.cameras = [cam];
+		if (cams == null || cams.length != 1 || cams[0] != camGame) comboGroup.cameras = [camGame];
 
-		if (cam == camGame && members != null)
+		if (members != null)
 		{
 			var idx:Int = members.indexOf(comboGroup);
 			if (idx >= 0 && idx != members.length - 1)
@@ -4093,14 +4090,50 @@ public function reloadCounterColors()
 	}
 
 	/**
-	 * 判定弹窗的定位基准：x 对应原版的 placement，y 对应 screenCenter() 给出的纵向基准。
-	 *   'UI'      : x = 屏幕 35%（双人分屏玩家侧 80%），y = 屏幕中线
+	 * Y 轴判定：按 note 精灵当前 y 与所属 StrumNote 判定线的偏差，反推「strumTime - songPosition」毫秒差（歌曲时间轴口径）。
+	 * 与 Note.followStrumNote() 的摆位公式互逆：
+	 *   y = strumY + offsetY + correctionOffset + sin(strumDirection) * distance
+	 *   distance = 0.45 * (songPosition - strumTime) * (songSpeed / playbackRate) * multSpeed * (downScroll ? 1 : -1)
+	 * 拿不到 strum / 不跟随判定线（copyY = false）/ 几何退化时返回 null，调用方退回 Vanilla。
+	 */
+	private function getYAxisNoteDiff(note:Note):Null<Float>
+	{
+		if (note == null || note.isSustainNote) return null;
+		var strumGroup:FlxTypedGroup<StrumNote> = getStrumGroup(note);
+		if (strumGroup == null || note.noteData < 0 || note.noteData >= strumGroup.members.length) return null;
+		var strum:StrumNote = strumGroup.members[note.noteData];
+		if (strum == null || !note.copyY) return null;
+
+		var sinDir:Float = Math.sin(strum.direction * Math.PI / 180);
+		if (Math.abs(sinDir) < 0.0001) return null;
+
+		var baseY:Float = strum.y + note.offsetY + note.correctionOffset;
+		var dist:Float = (note.y - baseY) / sinDir;
+		var dirFactor:Float = strum.downScroll ? 1 : -1;
+		var pixelsPerSongMs:Float = 0.45 * (songSpeed / playbackRate) * note.multSpeed * dirFactor;
+		if (Math.abs(pixelsPerSongMs) < 0.0001) return null;
+
+		// dist = pixelsPerSongMs * (songPosition - strumTime) → strumTime - songPosition = -dist / pixelsPerSongMs
+		return -dist / pixelsPerSongMs;
+	}
+
+	/**
+	 * 判定弹窗精灵的初始定位：默认 UI 用 PE104 的 screenCenter()；
+	 * 自定义位置（BF / GF / Stage）只把纵向基准换成场景基准 popupBase.y，横向随后由 placement 覆盖。
+	 */
+	private function centerJudgementPopupSprite(spr:FlxSprite, popupBase:{x:Float, y:Float}):Void
+	{
+		if (popupBase == null) spr.screenCenter();
+		else spr.y = popupBase.y - spr.height * 0.5;
+	}
+
+	/**
+	 * 自定义判定弹窗位置（BF / GF / Stage）的定位基准：
 	 *   'BF'/'GF' : x / y = 角色世界中点（弹窗钉在场景里，随镜头滚动）
 	 *   'Stage'   : 按 PE 0.4.2 的取法 —— FlxG.width * 0.55 + 屏幕中线（世界坐标）
 	 * 角色缺失（自定义谱面把 BF / GF 关掉）时退回 'Stage' 的基准，避免弹窗跑到 (0, 0)。
-	 * 相机不在这里处理：comboGroup.cameras 已在 create 里设好，lua 动镜头时弹窗自然跟随。
 	 */
-	private function getJudgementPopupBase(side:String):{x:Float, y:Float}
+	private function getJudgementPopupBase():{x:Float, y:Float}
 	{
 		var mode:String = ClientPrefs.data.judgementPopupPos;
 
@@ -4114,11 +4147,7 @@ public function reloadCounterColors()
 			var gfMid:FlxPoint = gf.getMidpoint();
 			return {x: gfMid.x - 200, y: gfMid.y - 200};
 		}
-		if (mode == 'Stage' || mode == 'BF' || mode == 'GF')
-			return {x: FlxG.width * 0.55, y: FlxG.height * 0.5};
-
-		var uiX:Float = (side == "player" && isSplitCoopMode()) ? FlxG.width * 0.8 : FlxG.width * 0.35;
-		return {x: uiX, y: FlxG.height * 0.5};
+		return {x: FlxG.width * 0.55, y: FlxG.height * 0.5};
 	}
 
     private function popUpScore(note:Note = null, rawNoteDiff:Null<Float> = null, ?side:String):Void 
@@ -4147,6 +4176,28 @@ public function reloadCounterColors()
 		// 否则高倍速下 ms 文本显示的是 真实值 × playbackRate（60+ 仍判 sick）。
 		var realNoteDiff:Float = effectiveNoteDiff / playbackRate;
 		var isSus:Bool = note.isSustainNote;
+		// 判定方式（judgementMode）：Vanilla 就是上面的原版口径，不动它；
+		// YAxis 用 note 精灵与判定线的 y 轴偏差折算回毫秒；Hybrid 两套都算，评级档位不一致时以 Vanilla 为准。
+		var judgeMode:String = ClientPrefs.data.judgementMode;
+		if (!cpuControlled && recordedJudgment == null && judgeMode != 'Vanilla' && !note.isSustainNote)
+		{
+			var yNoteDiff:Null<Float> = getYAxisNoteDiff(note);
+			if (yNoteDiff != null)
+			{
+				var yRealNoteDiff:Float = (yNoteDiff + ClientPrefs.data.ratingOffset) / playbackRate;
+				if (judgeMode == 'YAxis')
+				{
+					realNoteDiff = yRealNoteDiff;
+				}
+				else if (judgeMode == 'Hybrid')
+				{
+					var vanillaRating:Rating = Conductor.judgeNote(ratingsData, Math.abs(realNoteDiff));
+					var yRating:Rating = Conductor.judgeNote(ratingsData, Math.abs(yRealNoteDiff));
+					if (vanillaRating == yRating || (vanillaRating != null && yRating != null && vanillaRating.name == yRating.name))
+						realNoteDiff = yRealNoteDiff;
+				}
+			}
+		}
 		if (ClientPrefs.data.hitErrorBarVisible) 
 		{
 			var targetHitErrorBar:HitErrorBar = getSideHitErrorBar(note);
@@ -4187,9 +4238,12 @@ public function reloadCounterColors()
         }
         
 		// 判定评级
-		// 判定弹窗位置（UI / 跟随 BF·GF / 场景中心）：只算 x / y 基准，相机已在 create 里设好
-		var popupBase = getJudgementPopupBase(side);
-		var placement:Float = popupBase.x;
+		// 判定弹窗位置：默认 'UI' 沿用 PE104 的 placement + screenCenter()；
+		// BF / GF / Stage 用场景基准（相机已在 create 里设好）
+		var customPopupPos:Bool = hasCustomJudgementPopupPos();
+		var popupBase = customPopupPos ? getJudgementPopupBase() : null;
+		var placement:Float = (side == "player" && isSplitCoopMode()) ? FlxG.width * 0.8 : FlxG.width * 0.35;
+		if (popupBase != null) placement = popupBase.x;
 		var daRating:Rating = Conductor.judgeNote(ratingsData, noteDiff);
 		if (!note.ratingDisabled)
 		{
@@ -4269,7 +4323,7 @@ public function reloadCounterColors()
         }
         
         rating.loadGraphic(Paths.image(ratingPath));
-        rating.y = popupBase.y - rating.height * 0.5;
+        centerJudgementPopupSprite(rating, popupBase);
         rating.x = placement - 40 + ClientPrefs.data.comboOffset[0];
 		rating.y -= 60 + ClientPrefs.data.comboOffset[1];
         if (ClientPrefs.data.comboStacking) {
@@ -4308,7 +4362,7 @@ public function reloadCounterColors()
 			}
 			
 			earlyLateSpr.loadGraphic(Paths.image(earlyLatePath));
-			earlyLateSpr.y = popupBase.y - earlyLateSpr.height * 0.5;
+			centerJudgementPopupSprite(earlyLateSpr, popupBase);
 			earlyLateSpr.visible = ClientPrefs.data.showEarlyLate;
 			
 			// 设置位置（在评级旁边）
@@ -4358,7 +4412,7 @@ public function reloadCounterColors()
                     case 'shit': msText.color = FlxColor.RED;
                 }
             }
-            msText.y = popupBase.y - msText.height * 0.5;
+            centerJudgementPopupSprite(msText, popupBase);
             msText.x = placement + ClientPrefs.data.comboOffset[0] + 175;
             msText.y -= ClientPrefs.data.comboOffset[1];
         }
@@ -4383,7 +4437,7 @@ public function reloadCounterColors()
                 comboPath = fallback + 'combo' + uiPostfix;
             }
             comboSpr.loadGraphic(Paths.image(comboPath));
-            comboSpr.y = popupBase.y - comboSpr.height * 0.5;
+            centerJudgementPopupSprite(comboSpr, popupBase);
             comboSpr.x = placement + ClientPrefs.data.comboOffset[0];
             comboSpr.y = comboSpr.y + 120 - ClientPrefs.data.comboOffset[1];
 			if (ClientPrefs.data.comboStacking) {
@@ -4457,7 +4511,7 @@ public function reloadCounterColors()
             }
             
             numScore.loadGraphic(Paths.image(numPath));
-            numScore.y = popupBase.y - numScore.height * 0.5;
+            centerJudgementPopupSprite(numScore, popupBase);
             // 以末位数字为锚点向右对齐：3 位及以下位置与原来完全一致，4~5 位向左扩展，
             // 不把 combo 字样的位置推走（否则会压到右侧的 ms 文本 / 靠近屏幕边缘）
             numScore.x = placement + 43 * i - 43 * (separatedScore.length - 1) - 4 + ClientPrefs.data.comboOffset[2];

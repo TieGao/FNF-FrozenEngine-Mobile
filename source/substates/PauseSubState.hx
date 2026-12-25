@@ -619,7 +619,7 @@ class PauseSubState extends MusicBeatSubstate
 	{
 		if (pauseMusic != null) pauseMusic.destroy();
 		if (lastMousePos != null) lastMousePos.put();
-		FlxG.mouse.visible = true;
+		FlxG.mouse.visible = false;
 		super.destroy();
 	}
 
