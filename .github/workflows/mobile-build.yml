@@ -17,15 +17,10 @@ on:
         type: string
         default: ''
   # push 到 main 就编一遍（对齐 CNE windows.yml 的 push + workflow_dispatch）：
-  # 编译问题当场暴露，不等 schedule；缓存跟着主干保持新鲜。
+  # 编译问题当场暴露，缓存跟着主干保持新鲜。
   push:
     branches:
       - main
-  # 每天 06:00 UTC 在默认分支跑一次：既当真·日常构建（只出 Android / iOS），也把缓存
-  # 写进默认分支作用域，好让 PR 构建能通过 restore-keys 读到这里预热好的缓存（PR 自身
-  # 的缓存存在 refs/pull/N/merge，只有该 PR 的 re-run 能读）。
-  schedule:
-    - cron: '0 6 * * *'
 
 jobs:
   build:
@@ -39,7 +34,7 @@ jobs:
             # 现在写死 <architecture name="arm64" exclude="armv7" if="android" />，
             # 两者互相矛盾，别再用它。
             #
-            # 日常构建固定出「薄包」（-D NO_BASE_GAME_FILES，与 release 的 noBase 变体同口径）：
+            # 本工作流固定出「薄包」（-D NO_BASE_GAME_FILES，与 release 的 noBase 变体同口径）：
             # 只用于编译验证 / 冒烟测试，省掉变体内容的代码与数据打包。要测完整内容
             # （Erect / Pico / BF / Collab）用 mobile-release.yml 出的包，别在这里加回来。
             buildArgs: "android -final -D NO_BASE_GAME_FILES"
